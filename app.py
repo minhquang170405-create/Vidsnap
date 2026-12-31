@@ -1,0 +1,603 @@
+"""VidSnap - paste a social link, download the video.
+
+Run:  python app.py [port]     (default 8000, listens on 127.0.0.1 only)
+"""
+import ipaddress
+import json
+import mimetypes
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import yt_dlp
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INDEX = os.path.join(HERE, "static", "index.html")
+HAS_FFMPEG = shutil.which("ffmpeg") is not None
+MAX_BODY = 64 * 1024
+
+BASE_OPTS = {
+    "quiet": True,
+    "no_warnings": True,
+    "noprogress": True,
+    "noplaylist": True,
+    "nocheckcertificate": True,
+    "socket_timeout": 20,
+    "retries": 1,
+    "extractor_retries": 1,
+    "format_sort": ["res", "vcodec:h264"],  # H.264 MP4 plays everywhere; HEVC/VP9 fall back only when nothing else
+}
+
+# "SD" = compact copy with a short side <= 720 (covers vertical 720x1280 and
+# landscape 1280x720, where filtering on height alone picks the wrong tier).
+_SD_VIDEO = "[width<=720][height<=1280]"
+_SD_LANDSCAPE = "[height<=720]"
+FORMAT_SELECTORS = {
+    "video": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best",
+    "sd": (
+        f"bestvideo[ext=mp4]{_SD_VIDEO}+bestaudio[ext=m4a]/bestvideo{_SD_VIDEO}+bestaudio"
+        f"/best[ext=mp4]{_SD_VIDEO}/best{_SD_VIDEO}"
+        f"/bestvideo[ext=mp4]{_SD_LANDSCAPE}+bestaudio[ext=m4a]/bestvideo{_SD_LANDSCAPE}+bestaudio"
+        f"/best[ext=mp4]{_SD_LANDSCAPE}/best{_SD_LANDSCAPE}/best"
+    ),
+}
+# Audio is extracted from the video itself: TikTok/IG "bestaudio" can be a short
+# music-only track that does not match the clip's real soundtrack.
+FORMAT_SELECTORS["audio"] = FORMAT_SELECTORS["video"]
+if not HAS_FFMPEG:
+    FORMAT_SELECTORS["video"] = "best[ext=mp4]/best"
+    FORMAT_SELECTORS["sd"] = "best[ext=mp4][height<=720]/best[height<=720]/best"
+
+PLATFORMS = [
+    ("TikTok", ("tiktok.com", "tiktokv.com")),
+    ("Instagram", ("instagram.com", "instagr.am")),
+    ("Douyin", ("douyin.com", "iesdouyin.com")),
+    ("Xiaohongshu", ("xiaohongshu.com", "xhslink.com", "rednote.com")),
+    ("Facebook", ("facebook.com", "fb.watch", "fb.com")),
+    ("Threads", ("threads.net", "threads.com")),
+    ("X / Twitter", ("twitter.com", "x.com", "t.co")),
+    ("Pinterest", ("pinterest.com", "pin.it")),
+    ("Reddit", ("reddit.com", "redd.it")),
+    ("Snapchat", ("snapchat.com",)),
+    ("Bilibili", ("bilibili.com", "b23.tv")),
+    ("YouTube", ("youtube.com", "youtu.be")),
+    ("Likee", ("likee.video",)),
+    ("Kuaishou", ("kuaishou.com", "chenzhongtech.com")),
+]
+
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
+MOBILE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+
+
+class InputError(ValueError):
+    """Bad user input -> HTTP 400."""
+
+
+# ---------------------------------------------------------------- URL handling
+
+def extract_url(text):
+    m = URL_RE.search(text or "")
+    if not m:
+        raise InputError("Chưa có link hợp lệ. Hãy dán link video (bắt đầu bằng http...).")
+    return m.group(0).rstrip("),.;!?")
+
+
+def validate_url(raw):
+    p = urllib.parse.urlparse(raw)
+    host = (p.hostname or "").lower()
+    if p.scheme not in ("http", "https") or not host:
+        raise InputError("Link không hợp lệ.")
+    if host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        raise InputError("Link trỏ tới địa chỉ nội bộ, không được phép.")
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        raise InputError("Không phân giải được tên miền của link.")
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0]).is_global:
+            raise InputError("Link trỏ tới địa chỉ nội bộ, không được phép.")
+    return urllib.parse.urlunparse(p)
+
+
+def host_matches(host, domains):
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def detect_platform(url):
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    for name, domains in PLATFORMS:
+        if host_matches(host, domains):
+            return name
+    return "Khác"
+
+
+def is_xhs(url):
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    return host_matches(host, ("xiaohongshu.com", "xhslink.com", "rednote.com"))
+
+
+def is_douyin(url):
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    return host_matches(host, ("douyin.com", "iesdouyin.com"))
+
+
+# ---------------------------------------------------------------- yt-dlp path
+
+def pick_thumbnail(info):
+    if info.get("thumbnail"):
+        return info["thumbnail"]
+    for th in reversed(info.get("thumbnails") or []):
+        if th and th.get("url"):
+            return th["url"]
+    return None
+
+
+def _short_side(f):
+    w, h = f.get("width"), f.get("height")
+    return min(w, h) if (w and h) else (w or h or 0)
+
+
+def build_formats(info):
+    fmts = info.get("formats") or []
+    video = [f for f in fmts if f.get("vcodec") not in (None, "none")]
+    best = max([_short_side(f) for f in video] + [_short_side(info)])
+    smaller = [s for s in (_short_side(f) for f in video) if s and s < best]
+    out = [{
+        "kind": "video",
+        "label": "Video MP4",
+        "tag": "HD" if best >= 720 else "MP4",
+        "quality": f"{best}p" if best else "",
+        "ext": "mp4",
+    }]
+    if smaller:
+        out.append({"kind": "sd", "label": "Video MP4", "tag": f"{max(smaller)}p", "quality": f"{max(smaller)}p", "ext": "mp4"})
+    if HAS_FFMPEG:
+        out.append({"kind": "audio", "label": "Âm thanh", "tag": "MP3", "quality": "320kbps", "ext": "mp3"})
+    return out
+
+
+def resolve_ytdlp(url):
+    with yt_dlp.YoutubeDL({**BASE_OPTS, "skip_download": True}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not info:
+        raise RuntimeError("Không lấy được thông tin video.")
+    if info.get("entries") is not None:
+        entries = [e for e in info["entries"] if e]
+        if not entries:
+            raise RuntimeError("Không tìm thấy video nào trong link.")
+        info = entries[0]
+    return {
+        "platform": detect_platform(url),
+        "title": (info.get("title") or info.get("fulltitle") or "Video").strip(),
+        "uploader": info.get("uploader") or info.get("channel") or info.get("uploader_id") or "",
+        "thumbnail": pick_thumbnail(info),
+        "duration": info.get("duration"),
+        "formats": build_formats(info),
+        "url": url,
+    }
+
+
+# ------------------------------------------------------- Xiaohongshu fallback
+
+def http_get(url, timeout=20, headers=None):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": MOBILE_UA,
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Accept": "*/*",
+        **(headers or {}),
+    })
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def extract_xhs_state(html):
+    m = re.search(r"window\.__INITIAL_STATE__\s*=\s*(\{.*?\})\s*</script>", html, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(re.sub(r"\bundefined\b", "null", m.group(1)))
+    except ValueError:
+        return None
+
+
+def _meta(html, prop):
+    patterns = (
+        rf'<meta[^>]+(?:name|property)=["\']{prop}["\'][^>]+content=["\']([^"\']+)',
+        rf'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:name|property)=["\']{prop}["\']',
+    )
+    for pat in patterns:
+        m = re.search(pat, html)
+        if m:
+            return m.group(1)
+    return None
+
+
+def parse_xhs(html):
+    """Extract {title, uploader, thumbnail, video_url, duration} from a note page, or None."""
+    out = {}
+    state = extract_xhs_state(html) or {}
+    note = None
+    for entry in ((state.get("note") or {}).get("noteDetailMap") or {}).values():
+        note = (entry or {}).get("note") or {}
+        if note:
+            break
+    if note:
+        out["title"] = note.get("title") or note.get("desc") or ""
+        out["uploader"] = ((note.get("user") or {}).get("nickname")) or ""
+        images = note.get("imageList") or []
+        if images and isinstance(images[0], dict):
+            out["thumbnail"] = images[0].get("urlDefault") or images[0].get("url")
+        video = note.get("video") or {}
+        stream = (video.get("media") or {}).get("stream") or {}
+        urls = []
+        for codec in ("h264", "h265", "av1"):
+            for item in stream.get(codec) or []:
+                if isinstance(item, dict):
+                    if item.get("masterUrl"):
+                        urls.append(item["masterUrl"])
+                    urls.extend(item.get("backupUrls") or [])
+        if urls:
+            out["video_url"] = urls[0]
+        capa = video.get("capa")
+        if isinstance(capa, dict) and isinstance(capa.get("duration"), (int, float)):
+            out["duration"] = capa["duration"]
+    if not out.get("video_url"):
+        out["video_url"] = _meta(html, "og:video")
+    if not out.get("video_url"):
+        m = (re.search(r'"masterUrl"\s*:\s*"(https?:[^"]+)"', html)
+             or re.search(r'"(?:url|originVideoKey)"\s*:\s*"(https?:[^"]+\.mp4[^"]*)"', html))
+        if m:
+            out["video_url"] = m.group(1).replace("\\u002F", "/").replace("\\/", "/")
+    if not out.get("title"):
+        out["title"] = _meta(html, "og:title") or ""
+    if not out.get("thumbnail"):
+        out["thumbnail"] = _meta(html, "og:image")
+    return out if out.get("video_url") else None
+
+
+def fetch_xhs(url):
+    with http_get(url) as r:
+        final_url = r.geturl()
+        html = r.read(3_000_000).decode("utf-8", "replace")
+    data = parse_xhs(html)
+    if not data:
+        raise RuntimeError(
+            "Không bóc được video từ Xiaohongshu. Bài viết có thể là bài ảnh, đã bị xoá, hoặc yêu cầu đăng nhập."
+        )
+    data["final_url"] = final_url
+    return data
+
+
+def direct_response(platform, data, url):
+    formats = [{"kind": "video", "label": "Video MP4", "tag": "HD", "quality": "", "ext": "mp4"}]
+    if HAS_FFMPEG:
+        formats.append({"kind": "audio", "label": "Âm thanh", "tag": "MP3", "quality": "320kbps", "ext": "mp3"})
+    return {
+        "platform": platform,
+        "title": (data.get("title") or f"Video {platform}").strip(),
+        "uploader": data.get("uploader") or "",
+        "thumbnail": data.get("thumbnail"),
+        "duration": data.get("duration"),
+        "formats": formats,
+        "url": url,
+    }
+
+
+def resolve_xhs(url):
+    data = fetch_xhs(url)
+    return direct_response("Xiaohongshu", data, url)
+
+
+# ---------------------------------------------------------- Douyin fallback
+# yt-dlp's Douyin extractor needs fresh cookies; the mobile share page embeds
+# everything in window._ROUTER_DATA, and its "playwm" URL becomes the
+# watermark-free file when "playwm" is swapped for "play".
+
+def extract_router_data(html):
+    m = re.search(r"window\._ROUTER_DATA\s*=\s*(\{.*?\})\s*</script>", html, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1))
+    except ValueError:
+        return None
+
+
+def parse_douyin(html):
+    data = extract_router_data(html) or {}
+    item = None
+    for v in (data.get("loaderData") or {}).values():
+        if isinstance(v, dict):
+            items = ((v.get("videoInfoRes") or {}).get("item_list")) or []
+            if items and isinstance(items[0], dict):
+                item = items[0]
+                break
+    if not item:
+        return None
+    video = item.get("video") or {}
+    urls = []
+    for br in sorted(video.get("bit_rate") or [], key=lambda b: (b or {}).get("bit_rate") or 0, reverse=True):
+        urls += ((br or {}).get("play_addr") or {}).get("url_list") or []
+    urls += (video.get("play_addr") or {}).get("url_list") or []
+    urls = [u.replace("playwm", "play") for u in urls if isinstance(u, str) and u.startswith("http")]
+    if not urls:
+        return None  # photo post / live stream, no video file
+    cover = ((video.get("cover") or {}).get("url_list")) or []
+    duration = video.get("duration")
+    return {
+        "video_url": urls[0],
+        "title": (item.get("desc") or "Video Douyin").strip(),
+        "uploader": ((item.get("author") or {}).get("nickname")) or "",
+        "thumbnail": cover[0] if cover else None,
+        "duration": duration / 1000 if isinstance(duration, (int, float)) and duration > 0 else None,
+        "referer": "https://www.douyin.com/",
+    }
+
+
+def fetch_douyin(url):
+    with http_get(url) as r:
+        final_url = r.geturl()
+        html = r.read(4_000_000).decode("utf-8", "replace")
+    if "_ROUTER_DATA" not in html:
+        m = re.search(r"/(?:video|note)/(\d+)", final_url) or re.search(r"/(?:video|note)/(\d+)", url)
+        if m:
+            with http_get(f"https://www.iesdouyin.com/share/video/{m.group(1)}/") as r:
+                final_url = r.geturl()
+                html = r.read(4_000_000).decode("utf-8", "replace")
+    data = parse_douyin(html)
+    if not data:
+        raise RuntimeError(
+            "Không bóc được video Douyin. Link có thể là bài ảnh, video đã bị xoá hoặc yêu cầu đăng nhập."
+        )
+    data["final_url"] = final_url
+    return data
+
+
+def resolve_douyin(url):
+    return direct_response("Douyin", fetch_douyin(url), url)
+
+
+# ---------------------------------------------------------------- misc helpers
+
+def safe_filename(title, ext):
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title or "")
+    name = re.sub(r"\s+", " ", name).strip(" .")[:80].strip() or "video"
+    return f"{name}.{ext}"
+
+
+def content_disposition(filename):
+    stem, dot, ext = filename.rpartition(".")
+    if not dot:
+        stem, ext = filename, ""
+    ascii_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or "video"
+    ascii_name = f"{ascii_stem}.{ext}" if ext else ascii_stem
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{urllib.parse.quote(filename)}"
+
+
+ERROR_HINTS = [
+    (r"unsupported url", "Nền tảng hoặc link này chưa được hỗ trợ."),
+    (r"requested format", "Định dạng này không khả dụng cho video. Hãy chọn định dạng khác."),
+    (r"login|cookie|sign in|authentication|rate.?limit|too many requests|age.restricted|confirm your age",
+     "Nền tảng yêu cầu đăng nhập hoặc đang giới hạn tần suất. Hãy thử lại sau hoặc dùng link công khai khác."),
+    (r"private|not available|unavailable|removed|deleted|404|not found|no video",
+     "Video không công khai hoặc đã bị xoá."),
+    (r"unable to download webpage|timed out|connection|network|getaddrinfo|ssl|remote end closed|reset",
+     "Không kết nối được tới nền tảng. Kiểm tra mạng rồi thử lại."),
+]
+
+
+def friendly_error(exc):
+    msg = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+    lines = [ln.strip() for ln in msg.splitlines() if ln.strip()]
+    msg = re.sub(r"^ERROR:\s*", "", lines[-1]) if lines else ""
+    for pattern, hint in ERROR_HINTS:
+        if re.search(pattern, msg, re.I):
+            return hint
+    if re.search(r"[àáảãạăâđêôơưÀÁẢÃẠĂÂĐÊÔƠƯ]", msg):
+        return msg  # already a user-facing Vietnamese message we wrote
+    return msg or "Có lỗi xảy ra, hãy thử lại."
+
+
+# ---------------------------------------------------------------- HTTP server
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "VidSnap/1.0"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, path, filename, ctype):
+        self._responded = True
+        size = os.path.getsize(path)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition", content_disposition(filename))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, 256 * 1024)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in ("/", "/index.html"):
+            with open(INDEX, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/api/download":
+            self._handle_download(parsed)
+        else:
+            self._json(404, {"error": "Không tìm thấy."})
+
+    def do_POST(self):
+        if urllib.parse.urlparse(self.path).path != "/api/resolve":
+            return self._json(404, {"error": "Không tìm thấy."})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            return self._json(413, {"error": "Yêu cầu quá lớn."})
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            payload = json.loads(raw or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError
+            url = validate_url(extract_url(str(payload.get("url", ""))))
+        except InputError as e:
+            return self._json(400, {"error": str(e)})
+        except ValueError:
+            return self._json(400, {"error": "Dữ liệu không hợp lệ."})
+        try:
+            if is_xhs(url):
+                data = resolve_xhs(url)
+            elif is_douyin(url):
+                try:
+                    data = resolve_douyin(url)
+                except Exception:  # noqa: BLE001 - yt-dlp still copes with some Douyin links
+                    data = resolve_ytdlp(url)
+            else:
+                data = resolve_ytdlp(url)
+        except Exception as e:  # noqa: BLE001 - every failure is reported to the user
+            return self._json(422, {"error": friendly_error(e)})
+        self._json(200, data)
+
+    # ---- downloads
+
+    def _handle_download(self, parsed):
+        self._responded = False
+        q = urllib.parse.parse_qs(parsed.query)
+        kind = (q.get("kind") or ["video"])[0]
+        try:
+            url = validate_url(extract_url((q.get("url") or [""])[0]))
+            if kind not in ("video", "sd", "audio"):
+                raise InputError("Định dạng không hợp lệ.")
+        except InputError as e:
+            return self._json(400, {"error": str(e)})
+        try:
+            if is_xhs(url):
+                self._download_xhs(url, kind)
+            elif is_douyin(url):
+                try:
+                    self._download_douyin(url, kind)
+                except Exception:  # noqa: BLE001 - let yt-dlp have a go before giving up
+                    if self._responded:
+                        raise
+                    self._download_ytdlp(url, kind)
+            else:
+                self._download_ytdlp(url, kind)
+        except Exception as e:  # noqa: BLE001
+            if not self._responded:
+                self._json(422, {"error": friendly_error(e)})
+
+    def _download_ytdlp(self, url, kind):
+        if kind == "audio" and not HAS_FFMPEG:
+            kind = "video"
+        tmp = tempfile.mkdtemp(prefix="vidsnap-")
+        try:
+            opts = {
+                **BASE_OPTS,
+                "format": FORMAT_SELECTORS[kind],
+                "outtmpl": os.path.join(tmp, "media.%(ext)s"),
+                "merge_output_format": "mp4",
+                "overwrites": True,
+            }
+            if kind == "audio":
+                opts["postprocessors"] = [{
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": "320",
+                }]
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+            if info and info.get("entries") is not None:
+                entries = [e for e in info["entries"] if e]
+                info = entries[0] if entries else (info or {})
+            files = [os.path.join(tmp, n) for n in os.listdir(tmp) if os.path.isfile(os.path.join(tmp, n))]
+            if not files:
+                raise RuntimeError("Không tải được file video.")
+            out_file = files[0]
+            ext = out_file.rsplit(".", 1)[-1].lower()
+            ctype = mimetypes.guess_type(out_file)[0] or "application/octet-stream"
+            title = (info or {}).get("title") or "video"
+            self._send_file(out_file, safe_filename(title, ext), ctype)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def _download_xhs(self, url, kind):
+        self._download_direct(fetch_xhs(url), kind)
+
+    def _download_douyin(self, url, kind):
+        self._download_direct(fetch_douyin(url), kind)
+
+    def _download_direct(self, data, kind):
+        tmp = tempfile.mkdtemp(prefix="vidsnap-")
+        try:
+            video_path = os.path.join(tmp, "media.mp4")
+            headers = {"Referer": data.get("referer") or data.get("final_url") or ""}
+            with http_get(data["video_url"], headers=headers) as r, open(video_path, "wb") as f:
+                shutil.copyfileobj(r, f, 256 * 1024)
+            if os.path.getsize(video_path) == 0:
+                raise RuntimeError("Không tải được file video từ Xiaohongshu.")
+            out_file, ext = video_path, "mp4"
+            if kind == "audio":
+                if not HAS_FFMPEG:
+                    raise RuntimeError("Máy chưa cài ffmpeg nên không tách được âm thanh MP3.")
+                out_file = os.path.join(tmp, "media.mp3")
+                ext = "mp3"
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-vn", "-b:a", "320k", out_file],
+                    check=True, timeout=300,
+                )
+            ctype = "audio/mpeg" if ext == "mp3" else "video/mp4"
+            self._send_file(out_file, safe_filename(data.get("title") or "video", ext), ctype)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def make_server(port=8000, host="127.0.0.1"):
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8000"))
+    server = make_server(port)
+    print(f"VidSnap dang chay tai http://127.0.0.1:{port}  (Ctrl+C de dung)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

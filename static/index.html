@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VidSnap — Tải video không watermark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0912;
+    --panel: rgba(255, 255, 255, .045);
+    --panel-2: rgba(255, 255, 255, .08);
+    --line: rgba(255, 255, 255, .1);
+    --text: #f5f3ff;
+    --muted: #a29dbe;
+    --pink: #ff3d81;
+    --violet: #a855f7;
+    --cyan: #38bdf8;
+    --ok: #34d399;
+    --err: #fb7185;
+    --grad: linear-gradient(100deg, #ff3d81 0%, #a855f7 48%, #38bdf8 100%);
+    --radius: 20px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(55% 45% at 12% -5%, rgba(255, 61, 129, .2), transparent 62%),
+      radial-gradient(45% 40% at 92% 4%, rgba(56, 189, 248, .16), transparent 62%),
+      radial-gradient(40% 35% at 55% 105%, rgba(168, 85, 247, .14), transparent 65%),
+      var(--bg);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; }
+  .logo-mark {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--grad);
+    display: grid; place-items: center; box-shadow: 0 6px 22px rgba(168, 85, 247, .4);
+  }
+  .logo-mark svg { width: 16px; height: 16px; }
+  .badge-local { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); padding: 5px 11px; border-radius: 999px; }
+
+  .hero { text-align: center; padding: 64px 0 34px; }
+  .hero h1 {
+    margin: 0 0 14px; font-size: clamp(2rem, 5.4vw, 3.4rem); line-height: 1.1;
+    font-weight: 800; letter-spacing: -.035em;
+  }
+  .hero h1 .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { margin: 0 auto; max-width: 560px; color: var(--muted); font-size: 1.02rem; line-height: 1.65; }
+
+  .search {
+    margin-top: 32px; display: flex; gap: 8px; padding: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    backdrop-filter: blur(14px); box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .search:focus-within { border-color: rgba(168, 85, 247, .55); box-shadow: 0 24px 60px rgba(0, 0, 0, .35), 0 0 0 4px rgba(168, 85, 247, .14); }
+  .search .field { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; min-width: 0; }
+  .search .field svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+  #link {
+    flex: 1; min-width: 0; background: transparent; border: 0; outline: 0;
+    color: var(--text); font: inherit; font-size: .98rem; padding: 14px 0;
+  }
+  #link::placeholder { color: #7d789b; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  button:disabled { cursor: wait; opacity: .7; }
+  button:focus-visible, #link:focus-visible { outline: 2px solid #a855f7; outline-offset: 2px; border-radius: 12px; }
+
+  .btn-paste {
+    background: var(--panel-2); color: var(--text); padding: 0 16px; border-radius: 13px;
+    font-weight: 600; font-size: .9rem; white-space: nowrap; display: flex; align-items: center; gap: 6px;
+    transition: background .15s;
+  }
+  .btn-paste:hover { background: rgba(255, 255, 255, .14); }
+  .btn-go {
+    background: var(--grad); color: #fff; font-weight: 700; padding: 0 22px; border-radius: 13px;
+    white-space: nowrap; display: flex; align-items: center; gap: 8px;
+    box-shadow: 0 10px 28px rgba(168, 85, 247, .35); transition: transform .15s, filter .15s;
+  }
+  .btn-go:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+  .btn-go svg { width: 17px; height: 17px; }
+
+  .platforms { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px;
+    border-radius: 999px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07);
+    font-size: .82rem; color: #cfcbe6; font-weight: 500;
+  }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%; flex: none;
+    border: 2px solid currentColor; border-top-color: transparent;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .msg {
+    margin: 22px auto 0; max-width: 640px; display: flex; align-items: flex-start; gap: 10px;
+    padding: 13px 16px; border-radius: 14px; font-size: .93rem; line-height: 1.5;
+    background: rgba(251, 113, 133, .1); border: 1px solid rgba(251, 113, 133, .3); color: #ffd3da;
+  }
+  .msg.info { background: rgba(56, 189, 248, .08); border-color: rgba(56, 189, 248, .28); color: #cbeeff; }
+  .msg svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+  .msg[hidden] { display: none; }
+
+  .result {
+    margin-top: 30px; padding: 18px; display: grid; grid-template-columns: 200px 1fr; gap: 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 24px;
+    backdrop-filter: blur(14px); animation: rise .35s ease-out;
+  }
+  .result[hidden] { display: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .thumb-wrap {
+    position: relative; aspect-ratio: 9 / 14; max-height: 320px; overflow: hidden;
+    border-radius: 16px; background: #191627; display: grid; place-items: center;
+  }
+  .thumb-wrap img, .thumb-wrap .ph { grid-area: 1 / 1; }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-wrap .ph { color: #5b5680; }
+  .thumb-wrap .ph svg { width: 44px; height: 44px; }
+  .dur {
+    position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 8px;
+    background: rgba(0, 0, 0, .72); font-size: .78rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .dur:empty { display: none; }
+  .meta { display: flex; flex-direction: column; min-width: 0; }
+  .plat {
+    align-self: flex-start; font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 999px; background: rgba(168, 85, 247, .16); color: #d9c4ff;
+    border: 1px solid rgba(168, 85, 247, .3);
+  }
+  .meta h2 {
+    margin: 12px 0 4px; font-size: 1.12rem; line-height: 1.4; font-weight: 700; letter-spacing: -.01em;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .uploader { color: var(--muted); font-size: .9rem; margin: 0 0 18px; }
+  .actions { display: flex; flex-direction: column; gap: 9px; margin-top: auto; }
+  .dl {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 16px; border-radius: 14px; font-weight: 600; font-size: .95rem;
+    color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    transition: background .15s, transform .15s, border-color .15s; text-align: left;
+  }
+  .dl:hover:not(:disabled) { background: rgba(255, 255, 255, .13); transform: translateY(-1px); }
+  .dl .left { display: flex; align-items: center; gap: 10px; }
+  .dl .left svg { width: 18px; height: 18px; flex: none; }
+  .dl .tag { font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, .1); color: #d8d4ee; }
+  .dl.primary { background: var(--grad); border-color: transparent; box-shadow: 0 10px 26px rgba(168, 85, 247, .32); }
+  .dl.primary:hover:not(:disabled) { background: var(--grad); filter: brightness(1.08); }
+  .dl.primary .tag { background: rgba(0, 0, 0, .24); color: #fff; }
+  .dl.done { border-color: rgba(52, 211, 153, .55); }
+
+  .steps { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .step { padding: 20px; border-radius: 18px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .07); }
+  .step .n {
+    width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+    background: rgba(168, 85, 247, .18); color: #d9c4ff; font-weight: 700; font-size: .85rem; margin-bottom: 12px;
+  }
+  .step h3 { margin: 0 0 6px; font-size: .98rem; }
+  .step p { margin: 0; color: var(--muted); font-size: .87rem; line-height: 1.6; }
+
+  footer { margin-top: 48px; text-align: center; color: #7d789b; font-size: .82rem; line-height: 1.6; }
+
+  @media (max-width: 680px) {
+    .wrap { padding: 20px 14px 48px; }
+    .hero { padding: 42px 0 24px; }
+    .search { flex-wrap: wrap; }
+    .search .field { flex-basis: 100%; }
+    .btn-paste, .btn-go { flex: 1; justify-content: center; padding: 13px 16px; }
+    .result { grid-template-columns: 1fr; }
+    .thumb-wrap { aspect-ratio: 16 / 10; max-height: 240px; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M7 4.5v15l12-7.5-12-7.5Z" fill="#fff"/></svg>
+      </span>
+      VidSnap
+    </div>
+    <span class="badge-local">Chạy cục bộ trên máy anh</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Tải video <span class="grad">không watermark</span></h1>
+      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap bóc video gốc và tải về máy anh trong vài giây.</p>
+
+      <form class="search" id="form" autocomplete="off">
+        <label class="field" for="link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>
+          <input id="link" type="text" inputmode="url" placeholder="Dán link video vào đây, ví dụ https://www.tiktok.com/@user/video/..." aria-label="Link video">
+        </label>
+        <button type="button" class="btn-paste" id="paste" title="Dán từ bộ nhớ tạm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          Dán link
+        </button>
+        <button type="submit" class="btn-go" id="go">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span id="go-label">Lấy video</span>
+        </button>
+      </form>
+
+      <div class="platforms" aria-label="Nền tảng hỗ trợ">
+        <span class="chip" style="--c:#25f4ee"><i></i>TikTok</span>
+        <span class="chip" style="--c:#e1306c"><i></i>Instagram</span>
+        <span class="chip" style="--c:#fe2c55"><i></i>Douyin</span>
+        <span class="chip" style="--c:#ff2442"><i></i>Xiaohongshu</span>
+        <span class="chip" style="--c:#1877f2"><i></i>Facebook</span>
+        <span class="chip" style="--c:#ff0033"><i></i>YouTube</span>
+        <span class="chip" style="--c:#e60023"><i></i>Pinterest</span>
+        <span class="chip" style="--c:#e7e9ea"><i></i>X</span>
+        <span class="chip" style="--c:#ff4500"><i></i>Reddit</span>
+        <span class="chip" style="--c:#00a1d6"><i></i>Bilibili</span>
+      </div>
+
+      <div class="msg" id="msg" role="alert" hidden></div>
+
+      <div class="result" id="result" hidden>
+        <div class="thumb-wrap" id="thumb-wrap">
+          <span class="ph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor" stroke="none"/></svg></span>
+          <img id="thumb" alt="" hidden>
+          <span class="dur" id="dur"></span>
+        </div>
+        <div class="meta">
+          <span class="plat" id="plat"></span>
+          <h2 id="title"></h2>
+          <p class="uploader" id="uploader"></p>
+          <div class="actions" id="actions"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="steps" aria-label="Cách hoạt động">
+      <div class="step">
+        <div class="n">1</div>
+        <h3>Sao chép link video</h3>
+        <p>Vào video trên TikTok, Instagram, Douyin hay Xiaohongshu rồi bấm Chia sẻ → Sao chép liên kết.</p>
+      </div>
+      <div class="step">
+        <div class="n">2</div>
+        <h3>Dán và bấm Lấy video</h3>
+        <p>VidSnap đọc link, tìm luồng video gốc và hiện thông tin video cùng các lựa chọn tải.</p>
+      </div>
+      <div class="step">
+        <div class="n">3</div>
+        <h3>Chọn định dạng & tải về</h3>
+        <p>Tải video HD, bản 720p nhẹ hơn, hoặc tách âm thanh MP3. File lưu thẳng vào thư mục Downloads.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    VidSnap chỉ dùng để tải nội dung mà anh có quyền sử dụng.<br>
+    Vui lòng tôn trọng bản quyền và điều khoản của từng nền tảng.
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const form = $('form'), input = $('link'), goBtn = $('go'), goLabel = $('go-label');
+  const msg = $('msg'), result = $('result');
+  const thumbWrap = $('thumb-wrap'), thumb = $('thumb'), dur = $('dur');
+  const plat = $('plat'), titleEl = $('title'), uploaderEl = $('uploader'), actions = $('actions');
+
+  const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+  const ICON_MUSIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+  const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5 5L20 6.5"/></svg>';
+  const ICON_WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>';
+
+  let busy = false;
+
+  function showMsg(text, kind = 'error') {
+    msg.className = 'msg' + (kind === 'info' ? ' info' : '');
+    msg.innerHTML = '';
+    msg.insertAdjacentHTML('beforeend', kind === 'info' ? '<span class="spinner"></span>' : ICON_WARN);
+    const span = document.createElement('span');
+    span.textContent = text;
+    msg.appendChild(span);
+    msg.hidden = false;
+  }
+  function hideMsg() { msg.hidden = true; }
+
+  function fmtDur(sec) {
+    if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return '';
+    sec = Math.round(sec);
+    const m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function setLoading(on) {
+    busy = on;
+    goBtn.disabled = on;
+    goLabel.textContent = on ? 'Đang phân tích…' : 'Lấy video';
+    const icon = goBtn.querySelector('svg');
+    if (on) {
+      icon.style.display = 'none';
+      if (!goBtn.querySelector('.spinner')) {
+        const sp = document.createElement('span');
+        sp.className = 'spinner'; sp.id = 'go-spin';
+        goBtn.insertBefore(sp, goLabel);
+      }
+    } else {
+      icon.style.display = '';
+      const sp = goBtn.querySelector('.spinner');
+      if (sp) sp.remove();
+    }
+  }
+
+  function render(data) {
+    plat.textContent = data.platform || 'Video';
+    titleEl.textContent = data.title || 'Video';
+    uploaderEl.textContent = data.uploader ? '@' + String(data.uploader).replace(/^@/, '') : '';
+    uploaderEl.hidden = !data.uploader;
+    dur.textContent = fmtDur(data.duration);
+
+    if (data.thumbnail && /^https?:\/\//i.test(data.thumbnail)) {
+      thumb.hidden = false;
+      thumb.onerror = () => { thumb.hidden = true; };
+      thumb.src = data.thumbnail;
+      thumb.alt = data.title || '';
+    } else {
+      thumb.hidden = true;
+      thumb.removeAttribute('src');
+    }
+
+    actions.innerHTML = '';
+    (data.formats || []).forEach((f, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dl' + (i === 0 ? ' primary' : '');
+      const left = document.createElement('span');
+      left.className = 'left';
+      left.innerHTML = f.kind === 'audio' ? ICON_MUSIC : ICON_DL;
+      const text = document.createElement('span');
+      text.textContent = f.kind === 'audio' ? 'Tải âm thanh MP3' : `Tải ${f.label || 'Video'} ${f.quality && f.quality !== '720p' ? '(' + f.quality + ')' : ''}`.trim();
+      left.appendChild(text);
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = f.tag || f.ext.toUpperCase();
+      btn.append(left, tag);
+      btn.addEventListener('click', () => download(data.url || input.value.trim(), f, btn, tag, left));
+      actions.appendChild(btn);
+    });
+
+    result.hidden = false;
+  }
+
+  async function download(url, f, btn, tag, left) {
+    if (busy) return;
+    const originalTag = tag.textContent;
+    btn.disabled = true;
+    tag.innerHTML = '';
+    const sp = document.createElement('span');
+    sp.className = 'spinner';
+    tag.appendChild(sp);
+    hideMsg();
+    try {
+      const q = new URLSearchParams({ url, kind: f.kind });
+      const res = await fetch('/api/download?' + q.toString());
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Tải video thất bại, hãy thử lại.');
+      }
+      const blob = await res.blob();
+      if (!blob.size) throw new Error('File tải về rỗng, hãy thử lại.');
+      const cd = res.headers.get('Content-Disposition') || '';
+      const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+      const name = m ? decodeURIComponent(m[1]) : `video.${f.ext || 'mp4'}`;
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+
+      btn.classList.add('done');
+      tag.innerHTML = ICON_CHECK;
+      setTimeout(() => {
+        if (btn.classList.contains('done')) {
+          btn.classList.remove('done');
+          tag.textContent = originalTag;
+        }
+      }, 3500);
+    } catch (e) {
+      showMsg(e.message || 'Tải video thất bại, hãy thử lại.', 'error');
+      tag.textContent = originalTag;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function resolve() {
+    if (busy) return;
+    const url = input.value.trim();
+    if (!url) {
+      showMsg('Hãy dán link video trước nhé.', 'error');
+      input.focus();
+      return;
+    }
+    setLoading(true);
+    hideMsg();
+    result.hidden = true;
+    showMsg('Đang phân tích link và tìm video gốc…', 'info');
+    try {
+      const res = await fetch('/api/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Không lấy được video từ link này.');
+      hideMsg();
+      render(data);
+    } catch (e) {
+      showMsg(e.message || 'Có lỗi xảy ra, hãy thử lại.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); resolve(); });
+  $('paste').addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && text.trim()) { input.value = text.trim(); resolve(); }
+      else { input.focus(); showMsg('Bộ nhớ tạm đang trống. Hãy sao chép link video trước.', 'error'); }
+    } catch {
+      input.focus();
+      showMsg('Trình duyệt không cho đọc bộ nhớ tạm — anh bấm Ctrl+V vào ô link nhé.', 'error');
+    }
+  });
+})();
+</script>
+</body>
+</html>
