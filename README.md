@@ -3,29 +3,42 @@
 Paste a social link, preview the video right in the page, then download it.
 VidSnap is a small local web app (Python standard library +
 [yt-dlp](https://github.com/yt-dlp/yt-dlp)) for TikTok, Instagram, Douyin,
-Xiaohongshu, Facebook, YouTube, Threads, X, Pinterest, Reddit, Bilibili
-and more.
+Xiaohongshu, YouTube, Pinterest, Facebook and more.
 
 ## Features
 
 - **Paste and preview**: paste a link anywhere on the page and the video
-  opens in an in-page player — no extra clicks needed to load it.
-- **Seek and speed**: drag the seek bar, jump −10s/+10s, and play at
-  0.5x, 0.75x, 1x, 1.25x, 1.5x or 2x before deciding to download.
-- **Download your way**: best-quality MP4 (HD), a lighter ≤720p copy, or
-  MP3 audio. Files save straight to your Downloads folder.
+  opens in an in-page player with a seek bar — no extra clicks needed.
+- **Download your way**, grouped in the page:
+  - Video: 4K / 2K / HD 1080p / 720p (whatever the source offers) or MOV
+  - Audio: MP3 192kbps or 320kbps
+  - Image: the video thumbnail
 - **No watermark** where the platform serves a clean stream (TikTok,
   Douyin and Xiaohongshu included, via built-in fallbacks).
+- **Update notice**: the app checks GitHub Releases and shows a banner
+  when a newer version is out.
 - **Local only**: the server listens on `127.0.0.1`; nothing is uploaded
   anywhere.
 
-## Download (Windows)
+## Download
 
-Grab the ready-made `VidSnap.exe` (full build, ffmpeg bundled) from the
-[latest release](https://github.com/minhquang170405-create/Vidsnap/releases/latest):
-double-click it and the app opens in your browser — no Python needed,
-no console window. The exe is unsigned, so Windows SmartScreen may warn
-on first run (More info → Run anyway).
+Grab the ready-made build for your system from the
+[latest release](https://github.com/minhquang170405-create/Vidsnap/releases/latest)
+(ffmpeg bundled, no Python needed):
+
+| System | File |
+|---|---|
+| Windows | `VidSnap.exe` |
+| macOS Apple Silicon (M1/M2/M3/M4) | `VidSnap-macos-arm64.zip` |
+| macOS Intel | `VidSnap-macos-intel.zip` |
+
+Run the file and the app opens in your browser. Builds are unsigned, so
+the first run needs one extra click:
+
+- **Windows**: SmartScreen → More info → Run anyway.
+- **macOS**: unzip, then right-click the `VidSnap-macos-*` file → Open →
+  Open again. If macOS still blocks it, allow it under
+  System Settings → Privacy & Security → Open Anyway.
 
 ## Run from source
 
@@ -37,20 +50,28 @@ python app.py 8123     # custom port
 
 The server listens on `127.0.0.1` only. If `ffmpeg` is on your PATH,
 VidSnap can merge separate video/audio streams for the best quality and
-for previews on platforms that split them (e.g. Instagram); without it,
-it falls back to single-file formats.
+for previews on platforms that split them (e.g. Instagram, TikTok);
+without it, it falls back to single-file formats.
 
-## Build the Windows .exe
+## Build
+
+Windows `.exe`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build-exe.ps1        # lite
 powershell -ExecutionPolicy Bypass -File build-exe.ps1 -Full  # + ffmpeg
 ```
 
-The lite build has no MP3/HD merge unless ffmpeg is on the user's PATH;
-the full build bundles ffmpeg and is much larger. yt-dlp goes stale as
-platforms change, so rebuild periodically. Pushing a `v*` tag builds the
-full exe on GitHub Actions and attaches it to the release.
+macOS binary (ffmpeg bundled via imageio-ffmpeg):
+
+```bash
+bash build-macos.sh
+```
+
+yt-dlp goes stale as platforms change, so rebuild periodically. Pushing
+a `v*` tag builds the Windows exe and both macOS binaries on GitHub
+Actions and attaches them to the release. Bump `VERSION` in `app.py`
+to match the tag before publishing, or the update banner will misfire.
 
 ## Test
 
