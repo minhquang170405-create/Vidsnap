@@ -20,11 +20,9 @@ python app.py          # http://127.0.0.1:8000
 python app.py 8123     # custom port
 ```
 
-The server listens on `127.0.0.1` only. Set `VIDSNAP_PASSWORD` to require
-HTTP Basic Auth on every route (username is ignored, only the password
-matters) if you ever expose it beyond localhost. If `ffmpeg` is on your
-PATH, VidSnap can merge separate video/audio streams for the best
-quality; without it, it falls back to single-file formats.
+The server listens on `127.0.0.1` only. If `ffmpeg` is on your PATH,
+VidSnap can merge separate video/audio streams for the best quality;
+without it, it falls back to single-file formats.
 
 ## Build the Windows .exe
 

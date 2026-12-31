@@ -2,8 +2,6 @@
 
 Run:  python app.py [port]     (default 8000, listens on 127.0.0.1 only)
 """
-import base64
-import hmac
 import ipaddress
 import json
 import mimetypes
@@ -29,9 +27,6 @@ if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 MAX_BODY = 64 * 1024
-# When VIDSNAP_PASSWORD is set (public deploy), every route needs HTTP
-# Basic Auth. Username is ignored; only the password matters.
-PASSWORD = os.environ.get("VIDSNAP_PASSWORD", "")
 
 BASE_OPTS = {
     "quiet": True,
@@ -449,31 +444,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
-    def _authorized(self):
-        if not PASSWORD:
-            return True
-        header = self.headers.get("Authorization", "")
-        if header.startswith("Basic "):
-            try:
-                decoded = base64.b64decode(header[6:]).decode("utf-8", "replace")
-            except Exception:  # noqa: BLE001 - malformed header = not authorized
-                decoded = ""
-            _, _, given = decoded.partition(":")
-            if hmac.compare_digest(given, PASSWORD):
-                return True
-        time.sleep(1)  # slow down password guessing
-        body = "Can mat khau de dung VidSnap.".encode()
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="VidSnap", charset="UTF-8"')
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-        return False
-
     def do_GET(self):
-        if not self._authorized():
-            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path in ("/", "/index.html"):
             with open(INDEX, "rb") as f:
@@ -490,8 +461,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "Không tìm thấy."})
 
     def do_POST(self):
-        if not self._authorized():
-            return
         if urllib.parse.urlparse(self.path).path != "/api/resolve":
             return self._json(404, {"error": "Không tìm thấy."})
         length = int(self.headers.get("Content-Length") or 0)
