@@ -594,8 +594,8 @@ def main():
         except (AttributeError, ValueError):
             pass
     frozen = getattr(sys, "frozen", False)
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8123" if frozen else "8000"))
-    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else (8123 if frozen else 8000)
+    host = "127.0.0.1"
     server = None
     for candidate in range(port, port + 20):
         try:
