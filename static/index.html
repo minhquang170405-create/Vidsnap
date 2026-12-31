@@ -202,6 +202,29 @@
     .thumb-wrap { aspect-ratio: 16 / 10; max-height: 240px; }
     .steps { grid-template-columns: 1fr; }
   }
+
+  .update-banner {
+    margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 13px 16px; border-radius: 16px; font-size: .93rem;
+    background: linear-gradient(100deg, rgba(255,61,129,.16), rgba(168,85,247,.16), rgba(56,189,248,.16));
+    border: 1px solid rgba(168, 85, 247, .45);
+  }
+  .update-banner[hidden] { display: none; }
+  .update-banner b { font-weight: 700; }
+  .update-banner a {
+    margin-left: auto; background: var(--grad); color: #fff; font-weight: 700;
+    padding: 9px 16px; border-radius: 11px; text-decoration: none; white-space: nowrap;
+  }
+  .update-banner button { background: transparent; color: var(--muted); font-size: 1.05rem; padding: 4px 6px; }
+  .hero { padding: 44px 0 26px; }
+  .result.has-preview { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  .result.has-preview .thumb-wrap { display: none; }
+  .result.has-preview .player-wrap { grid-column: auto; }
+  .result .meta { min-height: 100%; }
+  @media (max-width: 680px) {
+    .result.has-preview { grid-template-columns: 1fr; }
+    .update-banner a { margin-left: 0; }
+  }
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
@@ -220,7 +243,13 @@
   </header>
 
   <main>
-    <section class="hero">
+    <div class="update-banner" id="update-banner" hidden>
+    <span>Có bản mới <b id="update-ver"></b> — anh đang dùng <span id="update-cur"></span>.</span>
+    <a id="update-link" href="#" target="_blank" rel="noopener">Tải bản mới</a>
+    <button type="button" id="update-close" aria-label="Đóng thông báo">✕</button>
+  </div>
+
+  <section class="hero">
       <h1>Tải video <span class="grad">không watermark</span></h1>
       <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap tự lấy video cho anh xem trước ngay trong trang: kéo thanh tua, nhảy −10s/+10s, chỉnh tốc độ 0.5x–2x, ưng rồi bấm tải HD, 720p hoặc MP3.</p>
 
@@ -320,6 +349,17 @@
 
   let busy = false;
 
+  fetch('/api/version').then((r) => r.json()).then((v) => {
+    if (!v.update_available) return;
+    $('update-ver').textContent = 'v' + v.latest;
+    $('update-cur').textContent = 'v' + v.current;
+    $('update-link').href = v.download_url;
+    $('update-banner').hidden = false;
+  }).catch(() => {});
+  $('update-close').addEventListener('click', () => { $('update-banner').hidden = true; });
+
+
+
   function showMsg(text, kind = 'error') {
     msg.className = 'msg' + (kind === 'info' ? ' info' : '');
     msg.innerHTML = '';
@@ -410,6 +450,7 @@
       actions.appendChild(btn);
     });
 
+    result.classList.toggle('has-preview', !!data.preview);
     if (data.preview) {
       playerWrap.hidden = false;
       player.poster = data.thumbnail || '';

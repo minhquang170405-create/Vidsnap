@@ -541,6 +541,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(code, 422)
         self.assertIn("không công khai", json.loads(body)["error"])
 
+
+    def get_version(self):
+        host, port = self.server.server_address
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        conn.request("GET", "/api/version")
+        r = conn.getresponse()
+        body = r.read()
+        conn.close()
+        return r.status, json.loads(body)
+
     # ---- preview
 
     def test_preview_streams_with_range(self, _):
@@ -602,6 +612,28 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(r.getheader("Content-Range"), "bytes 2-5/10")
             self.assertEqual(r.read(), b"2345")
             conn.close()
+
+    def test_version_reports_update(self, _):
+        payload = json.dumps({"tag_name": "v99.0.0", "html_url": "https://github.com/x/releases/v99",
+                              "assets": [{"name": "VidSnap.exe",
+                                          "browser_download_url": "https://github.com/x/VidSnap.exe"}]}).encode()
+        app._UPDATE_CACHE.update(at=0.0, data=None)
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=io.BytesIO(payload)):
+            code, data = self.get_version()
+        self.assertEqual(code, 200)
+        self.assertEqual(data["current"], app.VERSION)
+        self.assertEqual(data["latest"], "99.0.0")
+        self.assertTrue(data["update_available"])
+        self.assertTrue(data["download_url"].endswith("VidSnap.exe"))
+        app._UPDATE_CACHE.update(at=0.0, data=None)
+
+    def test_version_check_never_raises(self, _):
+        app._UPDATE_CACHE.update(at=0.0, data=None)
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError("offline")):
+            code, data = self.get_version()
+        self.assertEqual(code, 200)
+        self.assertFalse(data["update_available"])
+        app._UPDATE_CACHE.update(at=0.0, data=None)
 
 
 if __name__ == "__main__":

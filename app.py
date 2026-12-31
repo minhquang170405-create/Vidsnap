@@ -27,6 +27,8 @@ INDEX = os.path.join(HERE, "static", "index.html")
 if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
+VERSION = "1.2.1"  # bump before publishing a new release
+GITHUB_REPO = "minhquang170405-create/Vidsnap"
 MAX_BODY = 64 * 1024
 
 BASE_OPTS = {
@@ -83,6 +85,48 @@ MOBILE_UA = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 )
+
+
+def _version_tuple(text):
+    parts = []
+    for chunk in re.split(r"[.\-+]", str(text or "").lstrip("vV")):
+        if chunk.isdigit():
+            parts.append(int(chunk))
+        else:
+            break
+    return tuple(parts) or (0,)
+
+
+_UPDATE_CACHE = {"at": 0.0, "data": None}
+
+
+def check_update():
+    """Latest GitHub release vs VERSION, cached for an hour. Never raises."""
+    now = time.time()
+    if _UPDATE_CACHE["data"] is not None and now - _UPDATE_CACHE["at"] < 3600:
+        return _UPDATE_CACHE["data"]
+    data = {"current": VERSION, "latest": None, "update_available": False,
+            "download_url": f"https://github.com/{GITHUB_REPO}/releases/latest"}
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            headers={"User-Agent": "VidSnap/" + VERSION, "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            rel = json.loads(r.read().decode("utf-8", "replace"))
+        latest = str(rel.get("tag_name") or "").lstrip("vV")
+        if latest:
+            data["latest"] = latest
+            data["update_available"] = _version_tuple(latest) > _version_tuple(VERSION)
+            for asset in rel.get("assets") or []:
+                if str(asset.get("name", "")).lower().endswith(".exe"):
+                    data["download_url"] = asset.get("browser_download_url") or data["download_url"]
+                    break
+            else:
+                data["download_url"] = rel.get("html_url") or data["download_url"]
+    except Exception:  # noqa: BLE001 - update check must never break the app
+        pass
+    _UPDATE_CACHE.update(at=now, data=data)
+    return data
 
 
 class InputError(ValueError):
@@ -550,6 +594,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_download(parsed)
         elif parsed.path == "/api/preview":
             self._handle_preview(parsed)
+        elif parsed.path == "/api/version":
+            self._json(200, check_update())
         else:
             self._json(404, {"error": "Không tìm thấy."})
 
