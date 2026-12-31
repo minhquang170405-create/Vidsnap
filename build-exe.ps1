@@ -5,14 +5,14 @@
 #   -Full   : bundle ffmpeg.exe from PATH (bigger file, full features)
 param([switch]$Full)
 
-$ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
-            [Environment]::GetEnvironmentVariable('Path', 'User')
+            [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
 
 python -m pip install --upgrade pyinstaller yt-dlp
+if ($LASTEXITCODE -ne 0) { throw "pip install failed ($LASTEXITCODE)" }
 
-$args = @(
+$piArgs = @(
   '--onefile', '--clean', '--noconfirm',
   '--name', 'VidSnap',
   '--add-data', 'static;static',
@@ -20,12 +20,15 @@ $args = @(
 )
 if ($Full) {
   $ffmpeg = (Get-Command ffmpeg -ErrorAction Stop).Source
-  $args += @('--add-binary', "$ffmpeg;.")
+  $piArgs += @('--add-binary', "$ffmpeg;.")
   Write-Host "Bundling ffmpeg: $ffmpeg"
 }
-$args += 'app.py'
+$piArgs += 'app.py'
 
-python -m PyInstaller @args
+Write-Host "PyInstaller args: $($piArgs -join ' ')"
+python -m PyInstaller @piArgs
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($LASTEXITCODE)" }
+
 $exe = Join-Path $PSScriptRoot 'dist\VidSnap.exe'
 $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 Write-Host "Done: $exe ($size MB)"
