@@ -418,7 +418,9 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "VidSnap/1.0"
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+        # windowed exe has no console: sys.stderr is None
+        if sys.stderr is not None:
+            sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
 
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -589,6 +591,8 @@ def make_server(port=8000, host="127.0.0.1"):
 
 def main():
     for stream in (sys.stdout, sys.stderr):
+        if stream is None:  # windowed exe: no console attached
+            continue
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
@@ -606,7 +610,8 @@ def main():
             continue
     if server is None:
         raise SystemExit(f"Khong mo duoc cong {port}-{port + 19}, tat bot VidSnap dang chay roi thu lai.")
-    print(f"VidSnap dang chay tai http://{host}:{port}  (Ctrl+C de dung)")
+    if sys.stdout is not None:
+        print(f"VidSnap dang chay tai http://{host}:{port}  (Ctrl+C de dung)")
     if frozen:
         threading.Timer(0.8, webbrowser.open, args=(f"http://127.0.0.1:{port}",)).start()
     try:
