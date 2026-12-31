@@ -171,6 +171,72 @@ def build_formats(info):
     return out
 
 
+def pick_preview(info):
+    """Best progressive (video+audio in one file) stream for in-page preview.
+
+    Prefer the largest short side <= 720 so preview starts fast; fall back to
+    the smallest larger one. Returns the format dict or None.
+    """
+    cands = []
+    for f in info.get("formats") or []:
+        if not f.get("url"):
+            continue
+        if f.get("vcodec") in (None, "none") or f.get("acodec") in (None, "none"):
+            continue
+        proto = (f.get("protocol") or "https").lower()
+        if proto not in ("http", "https"):
+            continue
+        cands.append(f)
+    if info.get("url") and info.get("vcodec") not in (None, "none"):
+        cands.append(info)
+    if not cands:
+        return None
+    under = [f for f in cands if 0 < _short_side(f) <= 720]
+    if under:
+        return max(under, key=_short_side)
+    return min(cands, key=lambda f: _short_side(f) or 10 ** 9)
+
+
+_PREVIEW_CACHE = {}
+_PREVIEW_LOCK = threading.Lock()
+
+
+def preview_source(url):
+    """(stream_url, headers) for previewing `url`, cached for 10 minutes."""
+    now = time.time()
+    with _PREVIEW_LOCK:
+        hit = _PREVIEW_CACHE.get(url)
+        if hit and now - hit[0] < 600:
+            return hit[1], hit[2]
+    if is_xhs(url):
+        data = fetch_xhs(url)
+        stream, headers = data["video_url"], {"Referer": data.get("final_url") or ""}
+    elif is_douyin(url):
+        try:
+            data = fetch_douyin(url)
+            stream = data["video_url"]
+            headers = {"Referer": data.get("referer") or "https://www.douyin.com/"}
+        except Exception:  # noqa: BLE001 - fall through to yt-dlp
+            stream, headers = _preview_ytdlp(url)
+    else:
+        stream, headers = _preview_ytdlp(url)
+    with _PREVIEW_LOCK:
+        _PREVIEW_CACHE[url] = (now, stream, headers)
+    return stream, headers
+
+
+def _preview_ytdlp(url):
+    with yt_dlp.YoutubeDL({**BASE_OPTS, "skip_download": True}) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if info and info.get("entries") is not None:
+        entries = [e for e in info["entries"] if e]
+        info = entries[0] if entries else info
+    fmt = pick_preview(info or {})
+    if not fmt:
+        raise RuntimeError("Video này không có luồng xem trước, anh tải về rồi xem nhé.")
+    return fmt["url"], dict(fmt.get("http_headers") or {})
+
+
 def resolve_ytdlp(url):
     with yt_dlp.YoutubeDL({**BASE_OPTS, "skip_download": True}) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -188,6 +254,7 @@ def resolve_ytdlp(url):
         "thumbnail": pick_thumbnail(info),
         "duration": info.get("duration"),
         "formats": build_formats(info),
+        "preview": pick_preview(info) is not None,
         "url": url,
     }
 
@@ -293,6 +360,7 @@ def direct_response(platform, data, url):
         "thumbnail": data.get("thumbnail"),
         "duration": data.get("duration"),
         "formats": formats,
+        "preview": True,
         "url": url,
     }
 
@@ -459,6 +527,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif parsed.path == "/api/download":
             self._handle_download(parsed)
+        elif parsed.path == "/api/preview":
+            self._handle_preview(parsed)
         else:
             self._json(404, {"error": "Không tìm thấy."})
 
@@ -493,6 +563,43 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, data)
 
     # ---- downloads
+
+    def _handle_preview(self, parsed):
+        q = urllib.parse.parse_qs(parsed.query)
+        try:
+            url = validate_url(extract_url((q.get("url") or [""])[0]))
+        except InputError as e:
+            return self._json(400, {"error": str(e)})
+        try:
+            stream, headers = preview_source(url)
+        except Exception as e:  # noqa: BLE001
+            return self._json(422, {"error": friendly_error(e)})
+        req_headers = {"User-Agent": MOBILE_UA, **headers}
+        rng = self.headers.get("Range")
+        if rng:
+            req_headers["Range"] = rng
+        req = urllib.request.Request(stream, headers=req_headers)
+        try:
+            upstream = urllib.request.urlopen(req, timeout=30)
+        except urllib.error.HTTPError as e:
+            upstream = e  # forward 416 etc. as-is
+        except Exception as e:  # noqa: BLE001
+            return self._json(422, {"error": friendly_error(e)})
+        with upstream:
+            self.send_response(upstream.status)
+            for name in ("Content-Type", "Content-Length", "Content-Range"):
+                value = upstream.headers.get(name)
+                if value:
+                    self.send_header(name, value)
+            if not upstream.headers.get("Content-Type"):
+                self.send_header("Content-Type", "video/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                shutil.copyfileobj(upstream, self.wfile, 256 * 1024)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
 
     def _handle_download(self, parsed):
         self._responded = False

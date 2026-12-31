@@ -161,6 +161,26 @@
   .dl.primary .tag { background: rgba(0, 0, 0, .24); color: #fff; }
   .dl.done { border-color: rgba(52, 211, 153, .55); }
 
+
+  .player-wrap { grid-column: 1 / -1; }
+  .player-wrap[hidden] { display: none; }
+  .player-wrap video {
+    width: 100%; max-height: 62vh; display: block; border-radius: 16px;
+    background: #000; outline: none;
+  }
+  .player-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+  }
+  .player-bar .spacer { flex: 1; }
+  .pbtn {
+    padding: 8px 13px; border-radius: 10px; font-weight: 600; font-size: .86rem;
+    color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    transition: background .15s, border-color .15s;
+  }
+  .pbtn:hover { background: rgba(255, 255, 255, .13); }
+  .pbtn.active { background: var(--grad); border-color: transparent; }
+  .player-bar .lbl { color: var(--muted); font-size: .85rem; font-weight: 600; }
+
   .steps { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .step { padding: 20px; border-radius: 18px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .07); }
   .step .n {
@@ -202,7 +222,7 @@
   <main>
     <section class="hero">
       <h1>Tải video <span class="grad">không watermark</span></h1>
-      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap tự lấy video và tải về máy anh, không cần bấm gì thêm.</p>
+      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap tự lấy video cho anh xem trước, tua và chỉnh tốc độ thoải mái, ưng rồi bấm tải về.</p>
 
       <form class="search" id="form" autocomplete="off">
         <label class="field" for="link">
@@ -240,6 +260,16 @@
           <img id="thumb" alt="" hidden>
           <span class="dur" id="dur"></span>
         </div>
+        <div class="player-wrap" id="player-wrap" hidden>
+          <video id="player" controls playsinline preload="metadata"></video>
+          <div class="player-bar">
+            <button type="button" class="pbtn" id="seek-back" title="Tua lùi 10 giây">−10s</button>
+            <button type="button" class="pbtn" id="seek-fwd" title="Tua tới 10 giây">+10s</button>
+            <span class="spacer"></span>
+            <span class="lbl">Tốc độ</span>
+            <span id="speeds"></span>
+          </div>
+        </div>
         <div class="meta">
           <span class="plat" id="plat"></span>
           <h2 id="title"></h2>
@@ -257,12 +287,12 @@
       </div>
       <div class="step">
         <div class="n">2</div>
-        <h3>Dán link là xong</h3>
-        <p>Vừa dán link, VidSnap tự đọc, tìm luồng video gốc và tải bản tốt nhất về máy.</p>
+        <h3>Dán link, xem trước</h3>
+        <p>Vừa dán link, VidSnap tự đọc và mở video cho anh xem trước, tua tới lui và chỉnh tốc độ phát.</p>
       </div>
       <div class="step">
         <div class="n">3</div>
-        <h3>Chọn định dạng & tải về</h3>
+        <h3>Ưng rồi tải về</h3>
         <p>Tải video HD, bản 720p nhẹ hơn, hoặc tách âm thanh MP3. File lưu thẳng vào thư mục Downloads.</p>
       </div>
     </section>
@@ -281,6 +311,7 @@
   const msg = $('msg'), result = $('result');
   const thumbWrap = $('thumb-wrap'), thumb = $('thumb'), dur = $('dur');
   const plat = $('plat'), titleEl = $('title'), uploaderEl = $('uploader'), actions = $('actions');
+  const playerWrap = $('player-wrap'), player = $('player'), speeds = $('speeds');
 
   const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
   const ICON_MUSIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
@@ -326,6 +357,23 @@
     }
   }
 
+  [0.5, 0.75, 1, 1.25, 1.5, 2].forEach((rate) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pbtn' + (rate === 1 ? ' active' : '');
+    b.textContent = rate + 'x';
+    b.addEventListener('click', () => {
+      player.playbackRate = rate;
+      speeds.querySelectorAll('.pbtn').forEach((x) => x.classList.toggle('active', x === b));
+    });
+    speeds.appendChild(b);
+  });
+  $('seek-back').addEventListener('click', () => { player.currentTime = Math.max(0, player.currentTime - 10); });
+  $('seek-fwd').addEventListener('click', () => { player.currentTime = Math.min(player.duration || 1e9, player.currentTime + 10); });
+  player.addEventListener('error', () => {
+    if (player.getAttribute('src')) showMsg('Không xem trước được video này, anh bấm tải về rồi xem nhé.', 'error');
+  }, true);
+
   function render(data) {
     plat.textContent = data.platform || 'Video';
     titleEl.textContent = data.title || 'Video';
@@ -361,6 +409,17 @@
       btn.addEventListener('click', () => download(data.url || input.value.trim(), f, btn, tag, left));
       actions.appendChild(btn);
     });
+
+    if (data.preview) {
+      playerWrap.hidden = false;
+      player.poster = data.thumbnail || '';
+      player.src = '/api/preview?url=' + encodeURIComponent(data.url || input.value.trim());
+      player.load();
+    } else {
+      playerWrap.hidden = true;
+      player.removeAttribute('src');
+      player.load();
+    }
 
     result.hidden = false;
   }
@@ -430,8 +489,6 @@
       if (!res.ok) throw new Error(data.error || 'Không lấy được video từ link này.');
       hideMsg();
       render(data);
-      const first = actions.querySelector('.dl');
-      if (first) first.click();
     } catch (e) {
       showMsg(e.message || 'Có lỗi xảy ra, hãy thử lại.', 'error');
     } finally {

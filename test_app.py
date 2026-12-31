@@ -1,4 +1,5 @@
 """Self-checks for VidSnap:  python -m unittest test_app -v"""
+import http.client
 import io
 import json
 import os
@@ -209,6 +210,21 @@ class FormatTests(unittest.TestCase):
     def test_formats_no_list(self):
         kinds = [f["kind"] for f in app.build_formats({})]
         self.assertEqual(kinds[0], "video")
+
+    def test_pick_preview_prefers_progressive_under_720(self):
+        info = {"formats": [
+            {"vcodec": "h264", "acodec": "none", "width": 1080, "height": 1920, "url": "https://v/hd-only"},
+            {"vcodec": "h264", "acodec": "aac", "width": 1080, "height": 1920, "url": "https://v/1080"},
+            {"vcodec": "h264", "acodec": "aac", "width": 720, "height": 1280, "url": "https://v/720"},
+            {"vcodec": "h264", "acodec": "aac", "width": 360, "height": 640, "url": "https://v/360"},
+            {"vcodec": "h264", "acodec": "aac", "width": 720, "height": 1280, "url": "https://v/hls", "protocol": "m3u8_native"},
+        ]}
+        self.assertEqual(app.pick_preview(info)["url"], "https://v/720")
+
+    def test_pick_preview_none_without_progressive(self):
+        info = {"formats": [{"vcodec": "h264", "acodec": "none", "url": "https://v/x"}]}
+        self.assertIsNone(app.pick_preview(info))
+        self.assertIsNone(app.pick_preview({}))
 
 
 class HelperTests(unittest.TestCase):
@@ -524,6 +540,52 @@ class ApiTests(unittest.TestCase):
                 "/api/download?url=" + urllib.parse.quote("https://www.tiktok.com/@a/video/1") + "&kind=video")
         self.assertEqual(code, 422)
         self.assertIn("không công khai", json.loads(body)["error"])
+
+    # ---- preview
+
+    def test_preview_streams_with_range(self, _):
+        seen = {}
+
+        class Upstream(io.BytesIO):
+            status = 206
+            headers = {"Content-Type": "video/mp4", "Content-Length": "4",
+                       "Content-Range": "bytes 2-5/10"}
+
+        def fake_open(req, timeout=None):
+            seen["url"] = req.full_url
+            seen["range"] = req.headers.get("Range")
+            return Upstream(b"2345")
+
+        with mock.patch.object(app, "preview_source",
+                               return_value=("https://cdn.example/v.mp4", {"Referer": "https://www.tiktok.com/"})) as src, \
+                mock.patch.object(app.urllib.request, "urlopen", side_effect=fake_open):
+            host, port = self.server.server_address
+            conn = http.client.HTTPConnection(host, port, timeout=10)
+            conn.request("GET", "/api/preview?url=" + urllib.parse.quote("https://www.tiktok.com/@a/video/1"),
+                         headers={"Range": "bytes=2-5"})
+            r = conn.getresponse()
+            self.assertEqual(r.status, 206)
+            self.assertEqual(r.getheader("Content-Range"), "bytes 2-5/10")
+            self.assertEqual(r.getheader("Accept-Ranges"), "bytes")
+            self.assertEqual(r.read(), b"2345")
+            conn.close()
+        src.assert_called_once()
+        self.assertEqual(seen["range"], "bytes=2-5")
+
+    def test_preview_missing_url_400(self, _):
+        self.assertEqual(self.request("/api/preview")[0], 400)
+
+    def test_resolve_reports_preview_flag(self, _):
+        class PreviewYDL(FakeYDL):
+            def extract_info(self, url, download=False):
+                data = super().extract_info(url, download)
+                data["formats"] = [{"vcodec": "h264", "acodec": "aac", "width": 720,
+                                    "height": 1280, "url": "https://v/720"}]
+                return data
+        with mock.patch.object(app.yt_dlp, "YoutubeDL", PreviewYDL):
+            code, data = self.post_resolve({"url": "https://www.tiktok.com/@a/video/1"})
+        self.assertEqual(code, 200)
+        self.assertTrue(data["preview"])
 
 
 if __name__ == "__main__":
