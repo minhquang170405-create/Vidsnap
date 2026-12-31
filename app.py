@@ -24,7 +24,7 @@ import yt_dlp
 
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 INDEX = os.path.join(HERE, "static", "index.html")
-if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")):
+if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")) or os.path.isfile(os.path.join(HERE, "ffmpeg")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 VERSION = "1.4.0"  # bump before publishing a new release
