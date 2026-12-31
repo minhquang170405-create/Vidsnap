@@ -15,9 +15,7 @@ Xiaohongshu, YouTube, Pinterest, Facebook and more.
   - Image: the video thumbnail
 - **No watermark** where the platform serves a clean stream (TikTok,
   Douyin and Xiaohongshu included, via built-in fallbacks).
-- **Update notice**: the app checks GitHub Releases and shows a banner
   when a newer version is out.
-- **Local only**: the server listens on `127.0.0.1`; nothing is uploaded
   anywhere.
 
 ## Download
