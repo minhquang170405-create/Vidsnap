@@ -26,11 +26,11 @@ Grab the ready-made build for your system from the
 [latest release](https://github.com/minhquang170405-create/Vidsnap/releases/latest)
 (ffmpeg bundled, no Python needed):
 
-| System | File |
+| System | Download |
 |---|---|
-| Windows | `VidSnap.exe` |
-| macOS Apple Silicon (M1/M2/M3/M4) | `VidSnap-macos-arm64.zip` |
-| macOS Intel | `VidSnap-macos-intel.zip` |
+| Windows | [VidSnap.exe](https://github.com/minhquang170405-create/Vidsnap/releases/latest/download/VidSnap.exe) |
+| macOS Apple Silicon (M1/M2/M3/M4) | [VidSnap-macos-arm64.zip](https://github.com/minhquang170405-create/Vidsnap/releases/latest/download/VidSnap-macos-arm64.zip) |
+| macOS Intel | [VidSnap-macos-intel.zip](https://github.com/minhquang170405-create/Vidsnap/releases/latest/download/VidSnap-macos-intel.zip) |
 
 Run the file and the app opens in your browser. Builds are unsigned, so
 the first run needs one extra click:
