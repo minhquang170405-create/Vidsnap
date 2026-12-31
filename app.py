@@ -589,8 +589,9 @@ def main():
         except (AttributeError, ValueError):
             pass
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8000"))
-    server = make_server(port)
-    print(f"VidSnap dang chay tai http://127.0.0.1:{port}  (Ctrl+C de dung)")
+    host = os.environ.get("HOST", "127.0.0.1")
+    server = make_server(port, host)
+    print(f"VidSnap dang chay tai http://{host}:{port}  (Ctrl+C de dung)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: vidsnap
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
