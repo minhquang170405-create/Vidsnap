@@ -1,16 +1,31 @@
 # VidSnap
 
-Paste a social link, download the video. VidSnap is a small local web app
-(Python standard library + [yt-dlp](https://github.com/yt-dlp/yt-dlp)) that
-fetches videos from platforms such as TikTok and Instagram.
+Paste a social link, preview the video right in the page, then download it.
+VidSnap is a small local web app (Python standard library +
+[yt-dlp](https://github.com/yt-dlp/yt-dlp)) for TikTok, Instagram, Douyin,
+Xiaohongshu, Facebook, YouTube, Threads, X, Pinterest, Reddit, Bilibili
+and more.
+
+## Features
+
+- **Paste and preview**: paste a link anywhere on the page and the video
+  opens in an in-page player — no extra clicks needed to load it.
+- **Seek and speed**: drag the seek bar, jump −10s/+10s, and play at
+  0.5x, 0.75x, 1x, 1.25x, 1.5x or 2x before deciding to download.
+- **Download your way**: best-quality MP4 (HD), a lighter ≤720p copy, or
+  MP3 audio. Files save straight to your Downloads folder.
+- **No watermark** where the platform serves a clean stream (TikTok,
+  Douyin and Xiaohongshu included, via built-in fallbacks).
+- **Local only**: the server listens on `127.0.0.1`; nothing is uploaded
+  anywhere.
 
 ## Download (Windows)
 
 Grab the ready-made `VidSnap.exe` (full build, ffmpeg bundled) from the
 [latest release](https://github.com/minhquang170405-create/Vidsnap/releases/latest):
-double-click it and the app opens in your browser — no Python needed.
-The exe is unsigned, so Windows SmartScreen may warn on first run
-(More info → Run anyway).
+double-click it and the app opens in your browser — no Python needed,
+no console window. The exe is unsigned, so Windows SmartScreen may warn
+on first run (More info → Run anyway).
 
 ## Run from source
 
@@ -21,8 +36,9 @@ python app.py 8123     # custom port
 ```
 
 The server listens on `127.0.0.1` only. If `ffmpeg` is on your PATH,
-VidSnap can merge separate video/audio streams for the best quality;
-without it, it falls back to single-file formats.
+VidSnap can merge separate video/audio streams for the best quality and
+for previews on platforms that split them (e.g. Instagram); without it,
+it falls back to single-file formats.
 
 ## Build the Windows .exe
 
