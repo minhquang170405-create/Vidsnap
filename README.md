@@ -19,6 +19,21 @@ Tailscale Funnel. If `ffmpeg` is on your PATH, VidSnap
 can merge separate video/audio streams for the best quality; without it, it
 falls back to single-file formats.
 
+## Windows .exe
+
+Build a single-file `VidSnap.exe` to send to other people (double-click
+opens the app in their browser, no Python needed):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build-exe.ps1        # lite
+powershell -ExecutionPolicy Bypass -File build-exe.ps1 -Full  # + ffmpeg
+```
+
+The lite build has no MP3/HD merge unless ffmpeg is on the user's PATH;
+the full build bundles ffmpeg and is much larger. The exe is unsigned, so
+Windows SmartScreen may warn on first run (More info → Run anyway).
+yt-dlp goes stale as platforms change, so rebuild periodically.
+
 ## Deploy (Render)
 
 The repo ships a `Dockerfile` (Python + ffmpeg) and a `render.yaml`

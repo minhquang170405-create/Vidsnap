@@ -14,15 +14,19 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import webbrowser
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import yt_dlp
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 INDEX = os.path.join(HERE, "static", "index.html")
+if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")):
+    os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 MAX_BODY = 64 * 1024
 # When VIDSNAP_PASSWORD is set (public deploy), every route needs HTTP
@@ -620,10 +624,22 @@ def main():
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8000"))
+    frozen = getattr(sys, "frozen", False)
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8123" if frozen else "8000"))
     host = os.environ.get("HOST", "127.0.0.1")
-    server = make_server(port, host)
+    server = None
+    for candidate in range(port, port + 20):
+        try:
+            server = make_server(candidate, host)
+            port = candidate
+            break
+        except OSError:
+            continue
+    if server is None:
+        raise SystemExit(f"Khong mo duoc cong {port}-{port + 19}, tat bot VidSnap dang chay roi thu lai.")
     print(f"VidSnap dang chay tai http://{host}:{port}  (Ctrl+C de dung)")
+    if frozen:
+        threading.Timer(0.8, webbrowser.open, args=(f"http://127.0.0.1:{port}",)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
