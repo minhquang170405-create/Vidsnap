@@ -41,7 +41,7 @@
   .wrap { max-width: 920px; margin: 0 auto; padding: 28px 20px 64px; }
 
   header { display: flex; align-items: center; justify-content: space-between; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 1.15rem; letter-spacing: -.02em; }
   .logo-mark {
     width: 34px; height: 34px; border-radius: 10px; background: var(--grad);
     display: grid; place-items: center; box-shadow: 0 6px 22px rgba(168, 85, 247, .4);
@@ -52,7 +52,7 @@
   .hero { text-align: center; padding: 64px 0 34px; }
   .hero h1 {
     margin: 0 0 14px; font-size: clamp(2rem, 5.4vw, 3.4rem); line-height: 1.1;
-    font-weight: 800; letter-spacing: -.035em;
+    font-weight: 500; letter-spacing: -.035em;
   }
   .hero h1 .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero p { margin: 0 auto; max-width: 560px; color: var(--muted); font-size: 1.02rem; line-height: 1.65; }
@@ -77,12 +77,12 @@
 
   .btn-paste {
     background: var(--panel-2); color: var(--text); padding: 0 16px; border-radius: 13px;
-    font-weight: 600; font-size: .9rem; white-space: nowrap; display: flex; align-items: center; gap: 6px;
+    font-weight: 500; font-size: .9rem; white-space: nowrap; display: flex; align-items: center; gap: 6px;
     transition: background .15s;
   }
   .btn-paste:hover { background: rgba(255, 255, 255, .14); }
   .btn-go {
-    background: var(--grad); color: #fff; font-weight: 700; padding: 0 22px; border-radius: 13px;
+    background: var(--grad); color: #fff; font-weight: 500; padding: 0 22px; border-radius: 13px;
     white-space: nowrap; display: flex; align-items: center; gap: 8px;
     box-shadow: 0 10px 28px rgba(168, 85, 247, .35); transition: transform .15s, filter .15s;
   }
@@ -130,17 +130,17 @@
   .thumb-wrap .ph svg { width: 44px; height: 44px; }
   .dur {
     position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 8px;
-    background: rgba(0, 0, 0, .72); font-size: .78rem; font-weight: 600; font-variant-numeric: tabular-nums;
+    background: rgba(0, 0, 0, .72); font-size: .78rem; font-weight: 500; font-variant-numeric: tabular-nums;
   }
   .dur:empty { display: none; }
   .meta { display: flex; flex-direction: column; min-width: 0; }
   .plat {
-    align-self: flex-start; font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    align-self: flex-start; font-size: .76rem; font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
     padding: 4px 10px; border-radius: 999px; background: rgba(168, 85, 247, .16); color: #d9c4ff;
     border: 1px solid rgba(168, 85, 247, .3);
   }
   .meta h2 {
-    margin: 12px 0 4px; font-size: 1.12rem; line-height: 1.4; font-weight: 700; letter-spacing: -.01em;
+    margin: 12px 0 4px; font-size: 1.12rem; line-height: 1.4; font-weight: 500; letter-spacing: -.01em;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
     overflow-wrap: anywhere;
   }
@@ -148,14 +148,14 @@
   .actions { display: flex; flex-direction: column; gap: 9px; margin-top: auto; }
   .dl {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 13px 16px; border-radius: 14px; font-weight: 600; font-size: .95rem;
+    padding: 13px 16px; border-radius: 14px; font-weight: 500; font-size: .95rem;
     color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
     transition: background .15s, transform .15s, border-color .15s; text-align: left;
   }
   .dl:hover:not(:disabled) { background: rgba(255, 255, 255, .13); transform: translateY(-1px); }
   .dl .left { display: flex; align-items: center; gap: 10px; }
   .dl .left svg { width: 18px; height: 18px; flex: none; }
-  .dl .tag { font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, .1); color: #d8d4ee; }
+  .dl .tag { font-size: .78rem; font-weight: 500; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, .1); color: #d8d4ee; }
   .dl.primary { background: var(--grad); border-color: transparent; box-shadow: 0 10px 26px rgba(168, 85, 247, .32); }
   .dl.primary:hover:not(:disabled) { background: var(--grad); filter: brightness(1.08); }
   .dl.primary .tag { background: rgba(0, 0, 0, .24); color: #fff; }
@@ -173,19 +173,19 @@
   }
   .player-bar .spacer { flex: 1; }
   .pbtn {
-    padding: 8px 13px; border-radius: 10px; font-weight: 600; font-size: .86rem;
+    padding: 8px 13px; border-radius: 10px; font-weight: 500; font-size: .86rem;
     color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
     transition: background .15s, border-color .15s;
   }
   .pbtn:hover { background: rgba(255, 255, 255, .13); }
   .pbtn.active { background: var(--grad); border-color: transparent; }
-  .player-bar .lbl { color: var(--muted); font-size: .85rem; font-weight: 600; }
+  .player-bar .lbl { color: var(--muted); font-size: .85rem; font-weight: 500; }
 
   .steps { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .step { padding: 20px; border-radius: 18px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .07); }
   .step .n {
     width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
-    background: rgba(168, 85, 247, .18); color: #d9c4ff; font-weight: 700; font-size: .85rem; margin-bottom: 12px;
+    background: rgba(168, 85, 247, .18); color: #d9c4ff; font-weight: 500; font-size: .85rem; margin-bottom: 12px;
   }
   .step h3 { margin: 0 0 6px; font-size: .98rem; }
   .step p { margin: 0; color: var(--muted); font-size: .87rem; line-height: 1.6; }
@@ -210,9 +210,9 @@
     border: 1px solid rgba(168, 85, 247, .45);
   }
   .update-banner[hidden] { display: none; }
-  .update-banner b { font-weight: 700; }
+  .update-banner b { font-weight: 500; }
   .update-banner a {
-    margin-left: auto; background: var(--grad); color: #fff; font-weight: 700;
+    margin-left: auto; background: var(--grad); color: #fff; font-weight: 500;
     padding: 9px 16px; border-radius: 11px; text-decoration: none; white-space: nowrap;
   }
   .update-banner button { background: transparent; color: var(--muted); font-size: 1.05rem; padding: 4px 6px; }
@@ -235,6 +235,63 @@
     .player-wrap { max-width: 320px; }
     .player-wrap video { max-height: 48vh; }
   }
+
+  /* result layout polish */
+  .result { align-items: start; }
+  .meta { justify-content: flex-start; }
+  .meta h2, .uploader { text-align: left; }
+  .actions { margin-top: 6px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .actions .dl { padding: 12px 10px; font-size: .9rem; }
+  .actions .dl .tag { display: none; }
+  .player-bar { flex-wrap: nowrap; }
+  .player-bar .lbl { display: none; }
+  .player-bar .spacer { display: none; }
+  #speeds { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pbtn { padding: 7px 10px; font-size: .82rem; }
+  @media (max-width: 680px) { .actions { grid-template-columns: 1fr 1fr; } }
+
+  .player-wrap { text-align: center; }
+  .player-wrap video { width: auto; max-width: 100%; height: auto; max-height: 56vh; margin: 0 auto; }
+
+  .result.has-preview { grid-template-columns: minmax(240px, 340px) 1fr; max-width: 880px; margin-left: auto; margin-right: auto; }
+  .actions { display: block; }
+  .dl-group { margin-top: 14px; }
+  .dl-group h3 { margin: 0 0 8px; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .dl-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dl-row .dl { flex: 1 1 0; min-width: 104px; justify-content: center; white-space: nowrap; }
+
+
+  .dl-row { flex-direction: column; }
+  .dl-row .dl { width: 100%; }
+
+  .result.has-preview { grid-template-columns: minmax(220px, 300px) minmax(240px, 340px); max-width: 700px; justify-content: center; }
+  .dl-row .dl { padding: 10px 12px; }
+
+  .meta h2, .meta .uploader { text-align: left; margin-left: 0; }
+  .dl-group { margin-top: 10px; }
+  .dl-group h3 { margin-bottom: 6px; font-size: .72rem; }
+  .dl-row { gap: 6px; }
+  .dl-row .dl { padding: 7px 10px; font-size: .86rem; border-radius: 12px; }
+
+  .meta { align-items: flex-start; }
+  .meta .plat { align-self: flex-start; margin-left: 0; }
+
+  .meta h2, .meta .uploader { text-align: center; width: 100%; }
+  .dl-row .dl { font-size: .95rem; padding: 9px 12px; }
+  .meta h2 { font-size: 1.15rem; }
+
+  .meta .plat { align-self: center; }
+
+  .dl-row { align-items: stretch; width: 100%; }
+  .dl-row .dl { width: 100%; flex: none; }
+  .actions, .dl-group { width: 100%; }
+
+  .meta .uploader { margin-bottom: 14px; }
+  .dl-group { margin-top: 18px; }
+  .dl-group:first-child { margin-top: 6px; }
+  .dl-row { gap: 9px; }
+
+  .meta .uploader { margin-bottom: 24px; }
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
@@ -249,7 +306,6 @@
       </span>
       VidSnap
     </div>
-    <span class="badge-local">Chạy cục bộ trên máy anh</span>
   </header>
 
   <main>
@@ -261,7 +317,6 @@
 
   <section class="hero">
       <h1>Tải video <span class="grad">không watermark</span></h1>
-      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap tự lấy video cho anh xem trước ngay trong trang: kéo thanh tua, nhảy −10s/+10s, chỉnh tốc độ 0.5x–2x, ưng rồi bấm tải HD, 720p hoặc MP3.</p>
 
       <form class="search" id="form" autocomplete="off">
         <label class="field" for="link">
@@ -283,12 +338,8 @@
         <span class="chip" style="--c:#e1306c"><i></i>Instagram</span>
         <span class="chip" style="--c:#fe2c55"><i></i>Douyin</span>
         <span class="chip" style="--c:#ff2442"><i></i>Xiaohongshu</span>
-        <span class="chip" style="--c:#1877f2"><i></i>Facebook</span>
         <span class="chip" style="--c:#ff0033"><i></i>YouTube</span>
         <span class="chip" style="--c:#e60023"><i></i>Pinterest</span>
-        <span class="chip" style="--c:#e7e9ea"><i></i>X</span>
-        <span class="chip" style="--c:#ff4500"><i></i>Reddit</span>
-        <span class="chip" style="--c:#00a1d6"><i></i>Bilibili</span>
       </div>
 
       <div class="msg" id="msg" role="alert" hidden></div>
@@ -301,13 +352,6 @@
         </div>
         <div class="player-wrap" id="player-wrap" hidden>
           <video id="player" controls playsinline preload="metadata"></video>
-          <div class="player-bar">
-            <button type="button" class="pbtn" id="seek-back" title="Tua lùi 10 giây">−10s</button>
-            <button type="button" class="pbtn" id="seek-fwd" title="Tua tới 10 giây">+10s</button>
-            <span class="spacer"></span>
-            <span class="lbl">Tốc độ</span>
-            <span id="speeds"></span>
-          </div>
         </div>
         <div class="meta">
           <span class="plat" id="plat"></span>
@@ -317,30 +361,7 @@
         </div>
       </div>
     </section>
-
-    <section class="steps" aria-label="Cách hoạt động">
-      <div class="step">
-        <div class="n">1</div>
-        <h3>Sao chép link video</h3>
-        <p>Vào video trên TikTok, Instagram, Douyin hay Xiaohongshu rồi bấm Chia sẻ → Sao chép liên kết.</p>
-      </div>
-      <div class="step">
-        <div class="n">2</div>
-        <h3>Dán link, xem trước</h3>
-        <p>Vừa dán link, VidSnap tự đọc và mở video xem trước ngay trong trang, tua tới lui và chỉnh tốc độ 0.5x–2x.</p>
-      </div>
-      <div class="step">
-        <div class="n">3</div>
-        <h3>Ưng rồi tải về</h3>
-        <p>Tải video HD, bản 720p nhẹ hơn, hoặc tách âm thanh MP3. File lưu thẳng vào thư mục Downloads.</p>
-      </div>
-    </section>
   </main>
-
-  <footer>
-    VidSnap chỉ dùng để tải nội dung mà anh có quyền sử dụng.<br>
-    Vui lòng tôn trọng bản quyền và điều khoản của từng nền tảng.
-  </footer>
 </div>
 
 <script>
@@ -350,7 +371,7 @@
   const msg = $('msg'), result = $('result');
   const thumbWrap = $('thumb-wrap'), thumb = $('thumb'), dur = $('dur');
   const plat = $('plat'), titleEl = $('title'), uploaderEl = $('uploader'), actions = $('actions');
-  const playerWrap = $('player-wrap'), player = $('player'), speeds = $('speeds');
+  const playerWrap = $('player-wrap'), player = $('player');
 
   const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
   const ICON_MUSIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
@@ -407,19 +428,6 @@
     }
   }
 
-  [0.5, 0.75, 1, 1.25, 1.5, 2].forEach((rate) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pbtn' + (rate === 1 ? ' active' : '');
-    b.textContent = rate + 'x';
-    b.addEventListener('click', () => {
-      player.playbackRate = rate;
-      speeds.querySelectorAll('.pbtn').forEach((x) => x.classList.toggle('active', x === b));
-    });
-    speeds.appendChild(b);
-  });
-  $('seek-back').addEventListener('click', () => { player.currentTime = Math.max(0, player.currentTime - 10); });
-  $('seek-fwd').addEventListener('click', () => { player.currentTime = Math.min(player.duration || 1e9, player.currentTime + 10); });
   player.addEventListener('error', () => {
     if (player.getAttribute('src')) showMsg('Không xem trước được video này, anh bấm tải về rồi xem nhé.', 'error');
   }, true);
@@ -442,23 +450,58 @@
     }
 
     actions.innerHTML = '';
-    (data.formats || []).forEach((f, i) => {
+    const groups = [
+      ['Video', (data.formats || []).filter((f) => f.ext !== 'mp3')
+        .sort((a, b) => ['v2160','v1440','v1080','v720','v480','mov','video'].indexOf(a.kind)
+                       - ['v2160','v1440','v1080','v720','v480','mov','video'].indexOf(b.kind))],
+      ['Audio', (data.formats || []).filter((f) => f.ext === 'mp3')],
+    ];
+    groups.forEach(([name, fmts]) => {
+      if (!fmts.length) return;
+      const group = document.createElement('div');
+      group.className = 'dl-group';
+      const h = document.createElement('h3');
+      h.textContent = name;
+      const row = document.createElement('div');
+      row.className = 'dl-row';
+      fmts.forEach((f, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dl' + (name === 'Video' && i === 0 ? ' primary' : '');
+        const left = document.createElement('span');
+        left.className = 'left';
+        left.innerHTML = f.ext === 'mp3' ? ICON_MUSIC : ICON_DL;
+        const text = document.createElement('span');
+        text.textContent = f.label || f.tag || 'Tải';
+        left.appendChild(text);
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = f.tag || f.ext.toUpperCase();
+        btn.append(left, tag);
+        btn.addEventListener('click', () => download(data.url || input.value.trim(), f, btn, tag, left));
+        row.appendChild(btn);
+      });
+      group.append(h, row);
+      actions.appendChild(group);
+    });
+    if (data.thumbnail) {
+      const group = document.createElement('div');
+      group.className = 'dl-group';
+      const h = document.createElement('h3');
+      h.textContent = 'Ảnh';
+      const row = document.createElement('div');
+      row.className = 'dl-row';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'dl' + (i === 0 ? ' primary' : '');
-      const left = document.createElement('span');
-      left.className = 'left';
-      left.innerHTML = f.kind === 'audio' ? ICON_MUSIC : ICON_DL;
-      const text = document.createElement('span');
-      text.textContent = f.kind === 'audio' ? 'Tải âm thanh MP3' : `Tải ${f.label || 'Video'} ${f.quality && f.quality !== '720p' ? '(' + f.quality + ')' : ''}`.trim();
-      left.appendChild(text);
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = f.tag || f.ext.toUpperCase();
-      btn.append(left, tag);
-      btn.addEventListener('click', () => download(data.url || input.value.trim(), f, btn, tag, left));
-      actions.appendChild(btn);
-    });
+      btn.className = 'dl';
+      btn.innerHTML = '<span class="left">' + ICON_DL + '<span>Tải thumbnail</span></span><span class="tag"></span>';
+      const tag = btn.querySelector('.tag');
+      btn.addEventListener('click', () => download(data.url || input.value.trim(),
+        { kind: 'thumbnail', ext: 'jpg' }, btn, tag, btn.querySelector('.left')));
+      row.appendChild(btn);
+      group.append(h, row);
+      actions.appendChild(group);
+    }
 
     result.classList.toggle('has-preview', !!data.preview);
     if (data.preview) {
@@ -486,7 +529,7 @@
     hideMsg();
     try {
       const q = new URLSearchParams({ url, kind: f.kind });
-      const res = await fetch('/api/download?' + q.toString());
+      const res = await fetch((f.kind === 'thumbnail' ? '/api/thumbnail?' : '/api/download?') + q.toString());
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Tải video thất bại, hãy thử lại.');

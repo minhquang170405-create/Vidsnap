@@ -27,7 +27,7 @@ INDEX = os.path.join(HERE, "static", "index.html")
 if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
-VERSION = "1.3.0"  # bump before publishing a new release
+VERSION = "1.4.0"  # bump before publishing a new release
 GITHUB_REPO = "minhquang170405-create/Vidsnap"
 MAX_BODY = 64 * 1024
 
@@ -59,9 +59,34 @@ FORMAT_SELECTORS = {
 # Audio is extracted from the video itself: TikTok/IG "bestaudio" can be a short
 # music-only track that does not match the clip's real soundtrack.
 FORMAT_SELECTORS["audio"] = FORMAT_SELECTORS["video"]
+
+
+def _tier_selector(cap):
+    v = f"[width<={cap}][height<={cap * 16 // 9}]"
+    land = f"[height<={cap}]"
+    return (
+        f"bestvideo[ext=mp4]{v}+bestaudio[ext=m4a]/bestvideo{v}+bestaudio"
+        f"/best[ext=mp4]{v}/best{v}"
+        f"/bestvideo[ext=mp4]{land}+bestaudio[ext=m4a]/bestvideo{land}+bestaudio"
+        f"/best[ext=mp4]{land}/best{land}/best"
+    )
+
+
+FORMAT_SELECTORS["v2160"] = _tier_selector(2160)
+FORMAT_SELECTORS["v1440"] = _tier_selector(1440)
+FORMAT_SELECTORS["v1080"] = _tier_selector(1080)
+FORMAT_SELECTORS["v720"] = _tier_selector(720)
+FORMAT_SELECTORS["v480"] = _tier_selector(480)
+FORMAT_SELECTORS["mov"] = FORMAT_SELECTORS["v1080"]
+for _br in (128, 192, 320):
+    FORMAT_SELECTORS[f"mp3{_br}"] = FORMAT_SELECTORS["video"]
+AUDIO_BITRATES = {"audio": "320", "mp3128": "128", "mp3192": "192", "mp3320": "320"}
 if not HAS_FFMPEG:
     FORMAT_SELECTORS["video"] = "best[ext=mp4]/best"
     FORMAT_SELECTORS["sd"] = "best[ext=mp4][height<=720]/best[height<=720]/best"
+    for _k in ("v2160", "v1440", "v1080", "v720", "v480", "mov"):
+        _cap = {"v2160": 2160, "v1440": 1440, "v1080": 1080, "v720": 720, "v480": 480, "mov": 1080}[_k]
+        FORMAT_SELECTORS[_k] = f"best[ext=mp4][height<={_cap}]/best[height<={_cap}]/best"
 
 PLATFORMS = [
     ("TikTok", ("tiktok.com", "tiktokv.com")),
@@ -201,18 +226,19 @@ def build_formats(info):
     fmts = info.get("formats") or []
     video = [f for f in fmts if f.get("vcodec") not in (None, "none")]
     best = max([_short_side(f) for f in video] + [_short_side(info)])
-    smaller = [s for s in (_short_side(f) for f in video) if s and s < best]
-    out = [{
-        "kind": "video",
-        "label": "Video MP4",
-        "tag": "HD" if best >= 720 else "MP4",
-        "quality": f"{best}p" if best else "",
-        "ext": "mp4",
-    }]
-    if smaller:
-        out.append({"kind": "sd", "label": "Video MP4", "tag": f"{max(smaller)}p", "quality": f"{max(smaller)}p", "ext": "mp4"})
+    out = []
+    for cap, kind in ((2160, "v2160"), (1440, "v1440"), (1080, "v1080"), (720, "v720")):
+        if best >= cap or (cap == 1080 and best > 0):
+            label = {2160: "4K", 1440: "2K", 1080: "HD 1080p"}.get(cap, f"{cap}p")
+            out.append({"kind": kind, "label": label, "tag": label,
+                        "quality": f"{cap}p", "ext": "mp4"})
+    if not out:
+        out.append({"kind": "video", "label": "MP4", "tag": "MP4", "quality": "", "ext": "mp4"})
     if HAS_FFMPEG:
-        out.append({"kind": "audio", "label": "Âm thanh", "tag": "MP3", "quality": "320kbps", "ext": "mp3"})
+        out.append({"kind": "mov", "label": "MOV", "tag": "MOV", "quality": "1080p", "ext": "mov"})
+        for br in (192, 320):
+            out.append({"kind": f"mp3{br}", "label": f"MP3 {br}kbps", "tag": f"{br}kbps",
+                        "quality": f"{br}kbps", "ext": "mp3"})
     return out
 
 
@@ -279,8 +305,15 @@ def _preview_ytdlp(url):
     fmt = pick_preview(info or {})
     if fmt:
         return fmt["url"], dict(fmt.get("http_headers") or {})
-    # Instagram & co. split video/audio: merge a <=720p copy locally once,
-    # then stream that file (seeking still works via Range).
+    return _preview_merged(url)
+
+
+def _preview_merged(url):
+    """Merge a <=720p copy locally once, then stream that file via Range.
+
+    Used when a platform splits video/audio (Instagram) or its CDN refuses
+    direct streaming (TikTok 403).
+    """
     if not HAS_FFMPEG:
         raise RuntimeError("Video này không có luồng xem trước, anh tải về rồi xem nhé.")
     cache = os.path.join(tempfile.gettempdir(), "vidsnap-preview")
@@ -415,9 +448,15 @@ def fetch_xhs(url):
 
 
 def direct_response(platform, data, url):
-    formats = [{"kind": "video", "label": "Video MP4", "tag": "HD", "quality": "", "ext": "mp4"}]
+    formats = [
+        {"kind": "v1080", "label": "HD 1080p", "tag": "HD 1080p", "quality": "1080p", "ext": "mp4"},
+        {"kind": "v720", "label": "720p", "tag": "720p", "quality": "720p", "ext": "mp4"},
+    ]
     if HAS_FFMPEG:
-        formats.append({"kind": "audio", "label": "Âm thanh", "tag": "MP3", "quality": "320kbps", "ext": "mp3"})
+        formats.append({"kind": "mov", "label": "MOV", "tag": "MOV", "quality": "1080p", "ext": "mov"})
+        for br in (192, 320):
+            formats.append({"kind": f"mp3{br}", "label": f"MP3 {br}kbps", "tag": f"{br}kbps",
+                            "quality": f"{br}kbps", "ext": "mp3"})
     return {
         "platform": platform,
         "title": (data.get("title") or f"Video {platform}").strip(),
@@ -594,6 +633,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_download(parsed)
         elif parsed.path == "/api/preview":
             self._handle_preview(parsed)
+        elif parsed.path == "/api/thumbnail":
+            self._handle_thumbnail(parsed)
         elif parsed.path == "/api/version":
             self._json(200, check_update())
         else:
@@ -669,6 +710,32 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
+    def _handle_thumbnail(self, parsed):
+        q = urllib.parse.parse_qs(parsed.query)
+        url = (q.get("url") or [""])[0].strip()
+        if not url:
+            return self._json(400, {"error": "Thiếu link video."})
+        try:
+            data = resolve_xhs(url) if is_xhs(url) else resolve_ytdlp(url)
+            thumb = data.get("thumbnail")
+            title = data.get("title") or "thumbnail"
+            if not thumb:
+                return self._json(422, {"error": "Video này không có ảnh thumbnail."})
+            req = urllib.request.Request(thumb, headers={"User-Agent": MOBILE_UA})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = resp.read(10 * 1024 * 1024)
+                ctype = resp.headers.get_content_type() or "image/jpeg"
+            ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(ctype, "jpg")
+            name = safe_filename(f"{title}-thumbnail", ext)
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Disposition", content_disposition(name))
+            self.end_headers()
+            self.wfile.write(body)
+        except Exception as e:  # noqa: BLE001
+            return self._json(422, {"error": friendly_error(e)})
+
     def _handle_preview(self, parsed):
         q = urllib.parse.parse_qs(parsed.query)
         try:
@@ -681,7 +748,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(422, {"error": friendly_error(e)})
         if headers.get("_local_file"):
             return self._serve_preview_file(stream)
-        req_headers = {"User-Agent": MOBILE_UA, **headers}
+        req_headers = dict(headers)
+        req_headers.setdefault("User-Agent", MOBILE_UA)
         rng = self.headers.get("Range")
         if rng:
             req_headers["Range"] = rng
@@ -689,7 +757,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             upstream = urllib.request.urlopen(req, timeout=30)
         except urllib.error.HTTPError as e:
-            upstream = e  # forward 416 etc. as-is
+            if e.code in (401, 403, 404, 410) and not is_xhs(url):
+                try:
+                    path, _ = _preview_merged(url)
+                except Exception:  # noqa: BLE001 - report the CDN error instead
+                    upstream = e
+                else:
+                    return self._serve_preview_file(path)
+            else:
+                upstream = e  # forward 416 etc. as-is
         except Exception as e:  # noqa: BLE001
             return self._json(422, {"error": friendly_error(e)})
         with upstream:
@@ -714,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
         kind = (q.get("kind") or ["video"])[0]
         try:
             url = validate_url(extract_url((q.get("url") or [""])[0]))
-            if kind not in ("video", "sd", "audio"):
+            if kind not in FORMAT_SELECTORS:
                 raise InputError("Định dạng không hợp lệ.")
         except InputError as e:
             return self._json(400, {"error": str(e)})
@@ -735,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(422, {"error": friendly_error(e)})
 
     def _download_ytdlp(self, url, kind):
-        if kind == "audio" and not HAS_FFMPEG:
+        if kind in AUDIO_BITRATES and not HAS_FFMPEG:
             kind = "video"
         tmp = tempfile.mkdtemp(prefix="vidsnap-")
         try:
@@ -746,11 +822,11 @@ class Handler(BaseHTTPRequestHandler):
                 "merge_output_format": "mp4",
                 "overwrites": True,
             }
-            if kind == "audio":
+            if kind in AUDIO_BITRATES:
                 opts["postprocessors"] = [{
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "mp3",
-                    "preferredquality": "320",
+                    "preferredquality": AUDIO_BITRATES[kind],
                 }]
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=True)
@@ -761,6 +837,13 @@ class Handler(BaseHTTPRequestHandler):
             if not files:
                 raise RuntimeError("Không tải được file video.")
             out_file = files[0]
+            if kind == "mov" and HAS_FFMPEG:
+                mov_path = os.path.join(tmp, "media.mov")
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", out_file,
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", mov_path],
+                    check=True, timeout=600)
+                out_file = mov_path
             ext = out_file.rsplit(".", 1)[-1].lower()
             ctype = mimetypes.guess_type(out_file)[0] or "application/octet-stream"
             title = (info or {}).get("title") or "video"
@@ -784,16 +867,29 @@ class Handler(BaseHTTPRequestHandler):
             if os.path.getsize(video_path) == 0:
                 raise RuntimeError("Không tải được file video từ Xiaohongshu.")
             out_file, ext = video_path, "mp4"
-            if kind == "audio":
+            if kind in AUDIO_BITRATES:
                 if not HAS_FFMPEG:
                     raise RuntimeError("Máy chưa cài ffmpeg nên không tách được âm thanh MP3.")
                 out_file = os.path.join(tmp, "media.mp3")
                 ext = "mp3"
                 subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-vn", "-b:a", "320k", out_file],
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, "-vn",
+                     "-b:a", AUDIO_BITRATES[kind] + "k", out_file],
                     check=True, timeout=300,
                 )
-            ctype = "audio/mpeg" if ext == "mp3" else "video/mp4"
+            elif kind in ("v720", "v480", "mov") and HAS_FFMPEG:
+                cap = {"v720": 720, "v480": 480}.get(kind)
+                ext = "mov" if kind == "mov" else "mp4"
+                out_file = os.path.join(tmp, "media." + ext)
+                vf = []
+                if cap:
+                    vf = ["-vf", f"scale='min({cap},iw)':-2"]
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, *vf,
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", out_file],
+                    check=True, timeout=600,
+                )
+            ctype = {"mp3": "audio/mpeg", "mov": "video/quicktime"}.get(ext, "video/mp4")
             self._send_file(out_file, safe_filename(data.get("title") or "video", ext), ctype)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

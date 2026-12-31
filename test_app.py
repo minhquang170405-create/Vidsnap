@@ -173,9 +173,10 @@ class FormatTests(unittest.TestCase):
         ]}
         fmts = app.build_formats(info)
         self.assertEqual([f["kind"] for f in fmts],
-                         ["video", "sd", "audio"] if app.HAS_FFMPEG else ["video", "sd"])
+                         ["v1080", "v720", "mov", "mp3192", "mp3320"]
+                         if app.HAS_FFMPEG else ["v1080", "v720"])
         self.assertEqual(fmts[0]["quality"], "1080p")
-        self.assertEqual(fmts[0]["tag"], "HD")
+        self.assertEqual(fmts[0]["tag"], "HD 1080p")
         self.assertEqual(fmts[1]["quality"], "720p")
 
     def test_formats_vertical_video(self):
@@ -187,7 +188,7 @@ class FormatTests(unittest.TestCase):
         ]}
         fmts = app.build_formats(info)
         self.assertEqual(fmts[0]["quality"], "1080p")
-        self.assertEqual(fmts[1]["kind"], "sd")
+        self.assertEqual(fmts[1]["kind"], "v720")
         self.assertEqual(fmts[1]["quality"], "720p")
 
     def test_no_sd_button_when_only_one_quality(self):
@@ -204,8 +205,8 @@ class FormatTests(unittest.TestCase):
     def test_formats_sd_only(self):
         info = {"formats": [{"vcodec": "h264", "width": 1280, "height": 720}], "height": 720}
         kinds = [f["kind"] for f in app.build_formats(info)]
-        self.assertEqual(kinds, ["video", "audio"] if app.HAS_FFMPEG else ["video"])
-        self.assertEqual(app.build_formats(info)[0]["quality"], "720p")
+        self.assertEqual(kinds, ["v1080", "v720", "mov", "mp3192", "mp3320"]
+                         if app.HAS_FFMPEG else ["v1080", "v720"])
 
     def test_formats_no_list(self):
         kinds = [f["kind"] for f in app.build_formats({})]
@@ -367,7 +368,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(data["title"], "Video thử nghiệm")
         self.assertEqual(data["uploader"], "bob")
         self.assertEqual(data["url"], "https://www.tiktok.com/@a/video/1")
-        self.assertEqual(data["formats"][0]["kind"], "video")
+        self.assertEqual(data["formats"][0]["kind"], "v1080")
         self.assertEqual(data["formats"][0]["quality"], "1080p")
 
     def test_resolve_playlist_takes_first_entry(self, _):
@@ -398,7 +399,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(data["platform"], "Xiaohongshu")
         self.assertEqual(data["title"], "Món ngon")
-        self.assertEqual([f["kind"] for f in data["formats"]][0], "video")
+        self.assertEqual([f["kind"] for f in data["formats"]][0], "v1080")
 
     def test_resolve_xhs_no_video_is_422(self, _):
         with mock.patch.object(app, "fetch_xhs", side_effect=RuntimeError("Không bóc được video từ Xiaohongshu.")):
@@ -494,7 +495,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(data["platform"], "Douyin")
         self.assertEqual(data["title"], "Bài Douyin")
-        self.assertEqual(data["formats"][0]["kind"], "video")
+        self.assertEqual(data["formats"][0]["kind"], "v1080")
 
     def test_resolve_douyin_falls_back_to_ytdlp(self, _):
         with mock.patch.object(app, "fetch_douyin", side_effect=RuntimeError("Không bóc được video Douyin.")), \
