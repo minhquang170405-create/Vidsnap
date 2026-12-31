@@ -27,7 +27,7 @@ INDEX = os.path.join(HERE, "static", "index.html")
 if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")) or os.path.isfile(os.path.join(HERE, "ffmpeg")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
-VERSION = "1.4.1"  # bump before publishing a new release
+VERSION = "1.1"  # bump before publishing a new release
 GITHUB_REPO = "minhquang170405-create/Vidsnap"
 MAX_BODY = 64 * 1024
 
