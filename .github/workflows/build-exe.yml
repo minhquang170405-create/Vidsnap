@@ -67,7 +67,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-latest
             suffix: macos-arm64
           - runner: macos-15-intel
             suffix: macos-intel
@@ -80,7 +80,7 @@ jobs:
           python-version: "3.12"
 
       - name: Build macOS binary
-        run: ./build-macos.sh
+        run: bash build-macos.sh
 
       - name: Smoke test
         run: |
