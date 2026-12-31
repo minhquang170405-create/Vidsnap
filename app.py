@@ -2,6 +2,7 @@
 
 Run:  python app.py [port]     (default 8000, listens on 127.0.0.1 only)
 """
+import hashlib
 import ipaddress
 import json
 import mimetypes
@@ -232,9 +233,29 @@ def _preview_ytdlp(url):
         entries = [e for e in info["entries"] if e]
         info = entries[0] if entries else info
     fmt = pick_preview(info or {})
-    if not fmt:
+    if fmt:
+        return fmt["url"], dict(fmt.get("http_headers") or {})
+    # Instagram & co. split video/audio: merge a <=720p copy locally once,
+    # then stream that file (seeking still works via Range).
+    if not HAS_FFMPEG:
         raise RuntimeError("Video này không có luồng xem trước, anh tải về rồi xem nhé.")
-    return fmt["url"], dict(fmt.get("http_headers") or {})
+    cache = os.path.join(tempfile.gettempdir(), "vidsnap-preview")
+    os.makedirs(cache, exist_ok=True)
+    stem = hashlib.sha256(url.encode()).hexdigest()[:24]
+    path = os.path.join(cache, stem + ".mp4")
+    if not (os.path.isfile(path) and os.path.getsize(path) > 0):
+        opts = {
+            **BASE_OPTS,
+            "format": FORMAT_SELECTORS["sd"],
+            "outtmpl": os.path.join(cache, stem + ".%(ext)s"),
+            "merge_output_format": "mp4",
+            "overwrites": True,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.extract_info(url, download=True)
+    if not (os.path.isfile(path) and os.path.getsize(path) > 0):
+        raise RuntimeError("Không tạo được bản xem trước, anh tải về rồi xem nhé.")
+    return path, {"_local_file": "1"}
 
 
 def resolve_ytdlp(url):
@@ -254,7 +275,7 @@ def resolve_ytdlp(url):
         "thumbnail": pick_thumbnail(info),
         "duration": info.get("duration"),
         "formats": build_formats(info),
-        "preview": pick_preview(info) is not None,
+        "preview": pick_preview(info) is not None or HAS_FFMPEG,
         "url": url,
     }
 
@@ -564,6 +585,44 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- downloads
 
+    def _serve_preview_file(self, path):
+        size = os.path.getsize(path)
+        start, end, status = 0, size - 1, 200
+        m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            else:  # suffix range: last N bytes
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            if start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            status = 206
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                remaining = end - start + 1
+                while remaining > 0:
+                    chunk = f.read(min(256 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
     def _handle_preview(self, parsed):
         q = urllib.parse.parse_qs(parsed.query)
         try:
@@ -574,6 +633,8 @@ class Handler(BaseHTTPRequestHandler):
             stream, headers = preview_source(url)
         except Exception as e:  # noqa: BLE001
             return self._json(422, {"error": friendly_error(e)})
+        if headers.get("_local_file"):
+            return self._serve_preview_file(stream)
         req_headers = {"User-Agent": MOBILE_UA, **headers}
         rng = self.headers.get("Range")
         if rng:

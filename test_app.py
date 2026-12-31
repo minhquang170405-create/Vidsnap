@@ -587,6 +587,22 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(data["preview"])
 
+    def test_preview_local_file_range(self, _):
+        fd, path = tempfile.mkstemp(suffix=".mp4")
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"0123456789")
+        self.addCleanup(os.unlink, path)
+        with mock.patch.object(app, "preview_source", return_value=(path, {"_local_file": "1"})):
+            host, port = self.server.server_address
+            conn = http.client.HTTPConnection(host, port, timeout=10)
+            conn.request("GET", "/api/preview?url=" + urllib.parse.quote("https://www.instagram.com/reels/x/"),
+                         headers={"Range": "bytes=2-5"})
+            r = conn.getresponse()
+            self.assertEqual(r.status, 206)
+            self.assertEqual(r.getheader("Content-Range"), "bytes 2-5/10")
+            self.assertEqual(r.read(), b"2345")
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()
