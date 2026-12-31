@@ -13,7 +13,7 @@ python -m pip install --upgrade pyinstaller yt-dlp
 if ($LASTEXITCODE -ne 0) { throw "pip install failed ($LASTEXITCODE)" }
 
 $piArgs = @(
-  '--onefile', '--clean', '--noconfirm',
+  '--onefile', '--windowed', '--clean', '--noconfirm',
   '--name', 'VidSnap',
   '--add-data', 'static;static',
   '--collect-all', 'yt_dlp'

@@ -202,7 +202,7 @@
   <main>
     <section class="hero">
       <h1>Tải video <span class="grad">không watermark</span></h1>
-      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap bóc video gốc và tải về máy anh trong vài giây.</p>
+      <p>Dán link TikTok, Instagram, Douyin, Xiaohongshu, Facebook… VidSnap tự lấy video và tải về máy anh, không cần bấm gì thêm.</p>
 
       <form class="search" id="form" autocomplete="off">
         <label class="field" for="link">
@@ -257,8 +257,8 @@
       </div>
       <div class="step">
         <div class="n">2</div>
-        <h3>Dán và bấm Lấy video</h3>
-        <p>VidSnap đọc link, tìm luồng video gốc và hiện thông tin video cùng các lựa chọn tải.</p>
+        <h3>Dán link là xong</h3>
+        <p>Vừa dán link, VidSnap tự đọc, tìm luồng video gốc và tải bản tốt nhất về máy.</p>
       </div>
       <div class="step">
         <div class="n">3</div>
@@ -430,6 +430,8 @@
       if (!res.ok) throw new Error(data.error || 'Không lấy được video từ link này.');
       hideMsg();
       render(data);
+      const first = actions.querySelector('.dl');
+      if (first) first.click();
     } catch (e) {
       showMsg(e.message || 'Có lỗi xảy ra, hãy thử lại.', 'error');
     } finally {
@@ -438,6 +440,23 @@
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); resolve(); });
+
+  let lastAuto = '';
+  function maybeAuto() {
+    const v = input.value.trim();
+    if (/https?:\/\/\S+/i.test(v) && v !== lastAuto && !busy) {
+      lastAuto = v;
+      resolve();
+    }
+  }
+  input.addEventListener('paste', () => setTimeout(maybeAuto, 50));
+  document.addEventListener('paste', (e) => {
+    if (document.activeElement === input) return;
+    const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (/https?:\/\/\S+/i.test(text)) { input.value = text.trim(); maybeAuto(); }
+  });
+  let debounce;
+  input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(maybeAuto, 600); });
   $('paste').addEventListener('click', async () => {
     try {
       const text = await navigator.clipboard.readText();
