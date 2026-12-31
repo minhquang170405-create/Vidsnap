@@ -292,6 +292,11 @@
   .dl-row { gap: 9px; }
 
   .meta .uploader { margin-bottom: 24px; }
+
+  @media (max-width: 680px) {
+    .result, .result.has-preview { grid-template-columns: 1fr; max-width: 100%; }
+    .player-wrap video { max-width: 100%; }
+  }
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
@@ -561,32 +566,41 @@
     }
   }
 
+  let resolveSeq = 0;
+  let resolveCtrl = null;
   async function resolve() {
-    if (busy) return;
     const url = input.value.trim();
     if (!url) {
       showMsg('Hãy dán link video trước nhé.', 'error');
       input.focus();
       return;
     }
+    const seq = ++resolveSeq;
+    if (resolveCtrl) resolveCtrl.abort();
+    resolveCtrl = new AbortController();
     setLoading(true);
     hideMsg();
     result.hidden = true;
+    player.pause();
+    player.removeAttribute('src');
     showMsg('Đang phân tích link và tìm video gốc…', 'info');
     try {
       const res = await fetch('/api/resolve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
+        signal: resolveCtrl.signal,
       });
       const data = await res.json().catch(() => ({}));
+      if (seq !== resolveSeq) return;
       if (!res.ok) throw new Error(data.error || 'Không lấy được video từ link này.');
       hideMsg();
       render(data);
     } catch (e) {
+      if (seq !== resolveSeq || e.name === 'AbortError') return;
       showMsg(e.message || 'Có lỗi xảy ra, hãy thử lại.', 'error');
     } finally {
-      setLoading(false);
+      if (seq === resolveSeq) setLoading(false);
     }
   }
 
@@ -595,7 +609,7 @@
   let lastAuto = '';
   function maybeAuto() {
     const v = input.value.trim();
-    if (/https?:\/\/\S+/i.test(v) && v !== lastAuto && !busy) {
+    if (/https?:\/\/\S+/i.test(v) && v !== lastAuto) {
       lastAuto = v;
       resolve();
     }
@@ -607,7 +621,7 @@
     if (/https?:\/\/\S+/i.test(text)) { input.value = text.trim(); maybeAuto(); }
   });
   let debounce;
-  input.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(maybeAuto, 600); });
+  input.addEventListener('input', () => { result.hidden = true; player.pause(); clearTimeout(debounce); debounce = setTimeout(maybeAuto, 600); });
   $('paste').addEventListener('click', async () => {
     try {
       const text = await navigator.clipboard.readText();

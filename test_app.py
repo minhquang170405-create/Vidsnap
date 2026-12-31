@@ -198,15 +198,15 @@ class FormatTests(unittest.TestCase):
 
     def test_sd_selector_matches_vertical_and_landscape(self):
         sd = app.FORMAT_SELECTORS["sd"]
-        self.assertIn("bestvideo[ext=mp4][width<=720][height<=1280]+bestaudio", sd)
-        self.assertIn("bestvideo[ext=mp4][height<=720]+bestaudio", sd)
+        self.assertIn("[height>=481][height<=720][aspect_ratio>=1]", sd)
+        self.assertIn("[width>=481][width<=720][aspect_ratio<1]", sd)
         self.assertTrue(sd.endswith("/best"))
 
     def test_formats_sd_only(self):
         info = {"formats": [{"vcodec": "h264", "width": 1280, "height": 720}], "height": 720}
         kinds = [f["kind"] for f in app.build_formats(info)]
-        self.assertEqual(kinds, ["v1080", "v720", "mov", "mp3192", "mp3320"]
-                         if app.HAS_FFMPEG else ["v1080", "v720"])
+        self.assertEqual(kinds, ["v720", "mov", "mp3192", "mp3320"]
+                         if app.HAS_FFMPEG else ["v720"])
 
     def test_formats_no_list(self):
         kinds = [f["kind"] for f in app.build_formats({})]
@@ -619,7 +619,8 @@ class ApiTests(unittest.TestCase):
                               "assets": [{"name": "VidSnap.exe",
                                           "browser_download_url": "https://github.com/x/VidSnap.exe"}]}).encode()
         app._UPDATE_CACHE.update(at=0.0, data=None)
-        with mock.patch.object(app.urllib.request, "urlopen", return_value=io.BytesIO(payload)):
+        with mock.patch.object(app.urllib.request, "urlopen", return_value=io.BytesIO(payload)), \
+                mock.patch.object(app.sys, "platform", "win32"):
             code, data = self.get_version()
         self.assertEqual(code, 200)
         self.assertEqual(data["current"], app.VERSION)

@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import socket
+import platform
 import subprocess
 import sys
 import tempfile
@@ -27,7 +28,7 @@ INDEX = os.path.join(HERE, "static", "index.html")
 if os.path.isfile(os.path.join(HERE, "ffmpeg.exe")) or os.path.isfile(os.path.join(HERE, "ffmpeg")):
     os.environ["PATH"] = HERE + os.pathsep + os.environ.get("PATH", "")
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
-VERSION = "1.2.0"  # bump before publishing a new release
+VERSION = "1.2.1"  # bump before publishing a new release
 GITHUB_REPO = "minhquang170405-create/Vidsnap"
 MAX_BODY = 64 * 1024
 
@@ -36,7 +37,7 @@ BASE_OPTS = {
     "no_warnings": True,
     "noprogress": True,
     "noplaylist": True,
-    "nocheckcertificate": True,
+    "playlist_items": "1",
     "socket_timeout": 20,
     "retries": 1,
     "extractor_retries": 1,
@@ -62,14 +63,19 @@ FORMAT_SELECTORS["audio"] = FORMAT_SELECTORS["video"]
 
 
 def _tier_selector(cap):
-    v = f"[width<={cap}][height<={cap * 16 // 9}]"
-    land = f"[height<={cap}]"
-    return (
-        f"bestvideo[ext=mp4]{v}+bestaudio[ext=m4a]/bestvideo{v}+bestaudio"
-        f"/best[ext=mp4]{v}/best{v}"
-        f"/bestvideo[ext=mp4]{land}+bestaudio[ext=m4a]/bestvideo{land}+bestaudio"
-        f"/best[ext=mp4]{land}/best{land}/best"
-    )
+    tiers = [x for x in (2160, 1440, 1080, 720, 480, 360, 240) if x <= cap]
+    branches = []
+    for i, tier in enumerate(tiers):
+        lo = (tiers[i + 1] + 1) if i + 1 < len(tiers) else 1
+        land = f"[height>={lo}][height<={tier}][aspect_ratio>=1]"
+        vert = f"[width>={lo}][width<={tier}][aspect_ratio<1]"
+        for cond in (land, vert):
+            branches.append(f"bestvideo[ext=mp4]{cond}+bestaudio[ext=m4a]")
+            branches.append(f"bestvideo{cond}+bestaudio")
+            branches.append(f"best[ext=mp4]{cond}")
+            branches.append(f"best{cond}")
+    branches.append("best")
+    return "/".join(branches)
 
 
 FORMAT_SELECTORS["v2160"] = _tier_selector(2160)
@@ -78,15 +84,21 @@ FORMAT_SELECTORS["v1080"] = _tier_selector(1080)
 FORMAT_SELECTORS["v720"] = _tier_selector(720)
 FORMAT_SELECTORS["v480"] = _tier_selector(480)
 FORMAT_SELECTORS["mov"] = FORMAT_SELECTORS["v1080"]
+FORMAT_SELECTORS["sd"] = _tier_selector(720)
 for _br in (128, 192, 320):
     FORMAT_SELECTORS[f"mp3{_br}"] = FORMAT_SELECTORS["video"]
 AUDIO_BITRATES = {"audio": "320", "mp3128": "128", "mp3192": "192", "mp3320": "320"}
 if not HAS_FFMPEG:
     FORMAT_SELECTORS["video"] = "best[ext=mp4]/best"
-    FORMAT_SELECTORS["sd"] = "best[ext=mp4][height<=720]/best[height<=720]/best"
-    for _k in ("v2160", "v1440", "v1080", "v720", "v480", "mov"):
-        _cap = {"v2160": 2160, "v1440": 1440, "v1080": 1080, "v720": 720, "v480": 480, "mov": 1080}[_k]
-        FORMAT_SELECTORS[_k] = f"best[ext=mp4][height<={_cap}]/best[height<={_cap}]/best"
+    for _k, _cap in (("v2160", 2160), ("v1440", 1440), ("v1080", 1080),
+                     ("v720", 720), ("v480", 480), ("mov", 1080), ("sd", 720)):
+        _tiers = [x for x in (2160, 1440, 1080, 720, 480, 360, 240) if x <= _cap]
+        _branches = []
+        for _i, _tier in enumerate(_tiers):
+            _lo = (_tiers[_i + 1] + 1) if _i + 1 < len(_tiers) else 1
+            _branches.append(f"best[ext=mp4][height>={_lo}][height<={_tier}][aspect_ratio>=1]")
+            _branches.append(f"best[ext=mp4][width>={_lo}][width<={_tier}][aspect_ratio<1]")
+        FORMAT_SELECTORS[_k] = "/".join(_branches + ["best[ext=mp4]/best"])
 
 PLATFORMS = [
     ("TikTok", ("tiktok.com", "tiktokv.com")),
@@ -142,10 +154,16 @@ def check_update():
         if latest:
             data["latest"] = latest
             data["update_available"] = _version_tuple(latest) > _version_tuple(VERSION)
-            for asset in rel.get("assets") or []:
-                if str(asset.get("name", "")).lower().endswith(".exe"):
-                    data["download_url"] = asset.get("browser_download_url") or data["download_url"]
-                    break
+            assets = rel.get("assets") or []
+            if sys.platform == "darwin":
+                want = "macos-arm64" if platform.machine() == "arm64" else "macos-intel"
+                match = [a for a in assets if want in str(a.get("name", "")).lower()]
+            elif sys.platform.startswith("win"):
+                match = [a for a in assets if str(a.get("name", "")).lower().endswith(".exe")]
+            else:
+                match = []
+            if match:
+                data["download_url"] = match[0].get("browser_download_url") or data["download_url"]
             else:
                 data["download_url"] = rel.get("html_url") or data["download_url"]
     except Exception:  # noqa: BLE001 - update check must never break the app
@@ -228,12 +246,14 @@ def build_formats(info):
     best = max([_short_side(f) for f in video] + [_short_side(info)])
     out = []
     for cap, kind in ((2160, "v2160"), (1440, "v1440"), (1080, "v1080"), (720, "v720")):
-        if best >= cap or (cap == 1080 and best > 0):
+        if best >= cap:
             label = {2160: "4K", 1440: "2K", 1080: "HD 1080p"}.get(cap, f"{cap}p")
             out.append({"kind": kind, "label": label, "tag": label,
                         "quality": f"{cap}p", "ext": "mp4"})
     if not out:
-        out.append({"kind": "video", "label": "MP4", "tag": "MP4", "quality": "", "ext": "mp4"})
+        label = f"{best}p" if best else "Chất lượng gốc"
+        out.append({"kind": "video", "label": label, "tag": label,
+                    "quality": f"{best}p" if best else "", "ext": "mp4"})
     if HAS_FFMPEG:
         out.append({"kind": "mov", "label": "MOV", "tag": "MOV", "quality": "1080p", "ext": "mov"})
         for br in (192, 320):
@@ -276,6 +296,8 @@ def preview_source(url):
     """(stream_url, headers) for previewing `url`, cached for 10 minutes."""
     now = time.time()
     with _PREVIEW_LOCK:
+        for _k in [k for k, v in _PREVIEW_CACHE.items() if time.time() - v[0] > 600]:
+            del _PREVIEW_CACHE[_k]
         hit = _PREVIEW_CACHE.get(url)
         if hit and now - hit[0] < 600:
             return hit[1], hit[2]
@@ -308,6 +330,29 @@ def _preview_ytdlp(url):
     return _preview_merged(url)
 
 
+def _cleanup_preview_cache(cache, max_age=3600, max_bytes=2 * 1024 ** 3):
+    try:
+        now = time.time()
+        files = []
+        for name in os.listdir(cache):
+            path = os.path.join(cache, name)
+            if not os.path.isfile(path):
+                continue
+            st = os.stat(path)
+            if now - st.st_mtime > max_age:
+                os.remove(path)
+            else:
+                files.append((st.st_mtime, st.st_size, path))
+        total = sum(s for _, s, _ in files)
+        for _, size, path in sorted(files):
+            if total <= max_bytes:
+                break
+            os.remove(path)
+            total -= size
+    except OSError:
+        pass
+
+
 def _preview_merged(url):
     """Merge a <=720p copy locally once, then stream that file via Range.
 
@@ -318,6 +363,7 @@ def _preview_merged(url):
         raise RuntimeError("Video này không có luồng xem trước, anh tải về rồi xem nhé.")
     cache = os.path.join(tempfile.gettempdir(), "vidsnap-preview")
     os.makedirs(cache, exist_ok=True)
+    _cleanup_preview_cache(cache)
     stem = hashlib.sha256(url.encode()).hexdigest()[:24]
     path = os.path.join(cache, stem + ".mp4")
     if not (os.path.isfile(path) and os.path.getsize(path) > 0):
@@ -716,7 +762,7 @@ class Handler(BaseHTTPRequestHandler):
         if not url:
             return self._json(400, {"error": "Thiếu link video."})
         try:
-            data = resolve_xhs(url) if is_xhs(url) else resolve_ytdlp(url)
+            data = resolve_xhs(url) if is_xhs(url) else (resolve_douyin(url) if is_douyin(url) else resolve_ytdlp(url))
             thumb = data.get("thumbnail")
             title = data.get("title") or "thumbnail"
             if not thumb:
@@ -880,10 +926,10 @@ class Handler(BaseHTTPRequestHandler):
             elif kind in ("v720", "v480", "mov") and HAS_FFMPEG:
                 cap = {"v720": 720, "v480": 480}.get(kind)
                 ext = "mov" if kind == "mov" else "mp4"
-                out_file = os.path.join(tmp, "media." + ext)
+                out_file = os.path.join(tmp, "converted." + ext)
                 vf = []
                 if cap:
-                    vf = ["-vf", f"scale='min({cap},iw)':-2"]
+                    vf = ["-vf", f"scale='if(gt(iw,ih),-2,min({cap},iw))':'if(gt(iw,ih),min({cap},ih),-2)'"]
                 subprocess.run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", video_path, *vf,
                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", out_file],

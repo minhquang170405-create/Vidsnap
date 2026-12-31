@@ -4,13 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 python3 -m pip install --upgrade pyinstaller yt-dlp imageio-ffmpeg
 FFMPEG="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
-cp "$FFMPEG" ./ffmpeg-bin
-chmod +x ./ffmpeg-bin
+cp "$FFMPEG" ./ffmpeg
+chmod +x ./ffmpeg
 python3 -m PyInstaller --onefile --windowed --clean --noconfirm \
   --name VidSnap \
   --add-data "static:static" \
-  --add-binary "ffmpeg-bin:ffmpeg" \
+  --add-binary "ffmpeg:." \
   --collect-all yt_dlp \
   app.py
-rm -f ./ffmpeg-bin
+rm -f ./ffmpeg
 ls -lh dist/VidSnap
