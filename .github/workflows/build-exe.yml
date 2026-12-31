@@ -47,7 +47,7 @@ jobs:
             }
             if (-not $ok) { throw "VidSnap.exe did not serve HTTP 200 on port 8123" }
             Write-Host "Smoke test OK: HTTP 200"
-          } finally  {
+          } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
@@ -62,3 +62,54 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/VidSnap.exe
+
+  build-macos:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-14
+            suffix: macos-arm64
+          - runner: macos-15-intel
+            suffix: macos-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build macOS binary
+        run: ./build-macos.sh
+
+      - name: Smoke test
+        run: |
+          ./dist/VidSnap 8123 &
+          pid=$!
+          ok=0
+          for i in $(seq 1 30); do
+            sleep 2
+            if curl -sf http://127.0.0.1:8123/ > /dev/null; then ok=1; break; fi
+          done
+          kill $pid || true
+          if [ "$ok" != "1" ]; then echo "VidSnap macOS did not serve HTTP 200"; exit 1; fi
+          echo "Smoke test OK"
+
+      - name: Package
+        run: |
+          mkdir -p dist-pkg
+          cp dist/VidSnap "dist-pkg/VidSnap-${{ matrix.suffix }}"
+          chmod +x "dist-pkg/VidSnap-${{ matrix.suffix }}"
+          cd dist-pkg && zip "VidSnap-${{ matrix.suffix }}.zip" "VidSnap-${{ matrix.suffix }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VidSnap-${{ matrix.suffix }}
+          path: dist-pkg/VidSnap-${{ matrix.suffix }}.zip
+          retention-days: 30
+
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-pkg/VidSnap-${{ matrix.suffix }}.zip
